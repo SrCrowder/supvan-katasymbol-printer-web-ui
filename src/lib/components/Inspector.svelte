@@ -1,7 +1,7 @@
 <script lang="ts">
 	import {
 		AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-		ArrowDownToLine, ArrowUpToLine, Bold, Contrast, Copy, Italic, RotateCw, Trash2, Underline, Replace, Circle,
+		ArrowDownToLine, ArrowUpToLine, Bold, Contrast, Copy, Ellipsis, Italic, RotateCw, Trash2, Underline, Replace, Circle,
 		Image, Minus, QrCode, Square, Type, Shapes, Table, TableCellsMerge, TableCellsSplit, ArrowRight, ArrowDown
 	} from 'lucide-static';
 	import Icon from './Icon.svelte';
@@ -155,7 +155,7 @@
 			: e.type === 'icon'
 				? e.name
 				: e.type === 'shape'
-					? e.shape
+					? e.shape === 'line' && e.dashed ? 'dashed line' : e.shape
 					: e.type === 'qr'
 						? 'QR code'
 						: e.type === 'table'
@@ -172,7 +172,7 @@
 				{#each [...editor.elements].reverse() as item, i (item.id)}
 					<button class="layer" onclick={() => (editor.selectedId = item.id)}>
 						<span class="num">{editor.elements.length - i}</span>
-						{#if item.type === 'icon'}{@html iconSvg(item.name, 16, 2)}{:else}<Icon svg={item.type === 'shape' ? (item.shape === 'ellipse' ? Circle : item.shape === 'line' ? Minus : Square) : typeIcon[item.type]} size={16} />{/if}
+						{#if item.type === 'icon'}{@html iconSvg(item.name, 16, 2)}{:else}<Icon svg={item.type === 'shape' ? (item.shape === 'ellipse' ? Circle : item.shape === 'line' ? (item.dashed ? Ellipsis : Minus) : Square) : typeIcon[item.type]} size={16} />{/if}
 						<span>{typeName(item)}</span>
 					</button>
 				{/each}
@@ -284,6 +284,8 @@
 			</div>
 			{#if el.shape !== 'line'}
 				<label class="check"><input type="checkbox" checked={el.fill} onchange={(e) => set({ fill: e.currentTarget.checked })} /> Filled</label>
+			{:else}
+				<label class="check"><input type="checkbox" checked={!!el.dashed} onchange={(e) => set({ dashed: e.currentTarget.checked })} /> Dashed</label>
 			{/if}
 		{:else if el.type === 'qr'}
 			<label class="field">

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Circle, Image, Minus, QrCode, Square, Table, Type } from 'lucide-static';
+	import { Circle, Ellipsis, Image, Minus, QrCode, Square, Table, Type } from 'lucide-static';
 	import Icon from './Icon.svelte';
 	import IconPicker from './IconPicker.svelte';
 	import { editor } from '../stores/editor.svelte';
@@ -71,6 +71,9 @@
 			</button>
 			<button class="add" onclick={() => addFree(makeShape(W, H, 'line'))}>
 				<Icon svg={Minus} size={18} /><span>Line</span>
+			</button>
+			<button class="add" onclick={() => addFree({ ...makeShape(W, H, 'line'), dashed: true })}>
+				<Icon svg={Ellipsis} size={18} /><span>Dashed line</span>
 			</button>
 			<button class="add" onclick={() => addFree(makeQr(W, H), true)}>
 				<Icon svg={QrCode} size={18} /><span>QR code</span>
