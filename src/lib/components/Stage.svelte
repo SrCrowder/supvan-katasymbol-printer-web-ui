@@ -2,11 +2,17 @@
 	import { Maximize, Minus, Plus, Redo2, Undo2, Grid3x3, Sparkles, RectangleHorizontal, RectangleVertical } from 'lucide-static';
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
+	import Guides from './Guides.svelte';
+	import GuidesMenu from './GuidesMenu.svelte';
+	import Rulers from './Rulers.svelte';
+	import SnapMenu from './SnapMenu.svelte';
 	import { editor } from '../stores/editor.svelte';
+	import { arrange } from '../stores/arrange.svelte';
 	import { printer } from '../stores/printer.svelte';
 	import { templates } from '../stores/templates.svelte';
 	import { bitmapToCanvas, prepareAssets, renderBitmap, renderDesign } from '../design/render';
 	import { labelShape } from '../catalog';
+	import { boundsOf, isHollow, marqueeHits, snapSpan, type Box } from '../design/arrange';
 	import { cellAt, contentSize, tableEdges, type DesignElement, type TableElement } from '../design/model';
 	import type { LabelSpec } from '../printer/types';
 
@@ -18,7 +24,7 @@
 	let zoom = $state<number | 'fit'>('fit');
 	let mode = $state<Mode>(readMode());
 	let canvas: HTMLCanvasElement;
-	let paper: HTMLDivElement;
+	let paper = $state<HTMLDivElement>()!;
 	let guides = $state<{ v: number[]; h: number[] }>({ v: [], h: [] });
 
 	function readMode(): Mode {
@@ -89,9 +95,60 @@
 		kind: 'move' | Handle;
 		startX: number;
 		startY: number;
-		orig: { x: number; y: number; w: number; h: number };
+		/** Bounds of everything being dragged, and where each element started. */
+		orig: Box;
+		starts: Map<string, { x: number; y: number }>;
 		moved: boolean;
 	} | null = null;
+
+	/** The selection rectangle being drawn (mm), and what was selected before it when adding to that. */
+	let marquee = $state<Box | null>(null);
+	let marqueeStart: { x: number; y: number; clientX: number; clientY: number; keep: string[] } | null = null;
+
+	const adds = (e: MouseEvent) => e.shiftKey || e.ctrlKey || e.metaKey;
+
+	function toLabel(clientX: number, clientY: number) {
+		const rect = paper.getBoundingClientRect();
+		return { x: (clientX - rect.left) / scale, y: (clientY - rect.top) / scale };
+	}
+
+	function startMarquee(e: PointerEvent) {
+		if (e.button !== 0) return;
+		if (!adds(e)) editor.selectedId = null;
+		// A finger scrolls the stage instead.
+		if (e.pointerType === 'touch') return;
+		const view = e.currentTarget as HTMLElement;
+		const rect = view.getBoundingClientRect();
+		// On a scrollbar.
+		if (e.clientX >= rect.left + view.clientWidth || e.clientY >= rect.top + view.clientHeight) return;
+		marqueeStart = { ...toLabel(e.clientX, e.clientY), clientX: e.clientX, clientY: e.clientY, keep: editor.selectedIds };
+		try {
+			view.setPointerCapture(e.pointerId);
+		} catch {
+			// See startDrag.
+		}
+	}
+
+	function moveMarquee(e: PointerEvent) {
+		const m = marqueeStart;
+		if (!m) return;
+		if (!marquee && Math.hypot(e.clientX - m.clientX, e.clientY - m.clientY) < 3) return;
+		const p = toLabel(e.clientX, e.clientY);
+		const box = { x: Math.min(m.x, p.x), y: Math.min(m.y, p.y), w: Math.abs(p.x - m.x), h: Math.abs(p.y - m.y) };
+		marquee = box;
+		editor.selectedIds = editor.elements.filter((el) => m.keep.includes(el.id) || marqueeHits(el, box)).map((el) => el.id);
+	}
+
+	function endMarquee() {
+		marqueeStart = null;
+		marquee = null;
+	}
+
+	/** Only the border of a hollow frame takes the pointer, unless it is too small to have an inside worth reaching. */
+	const seeThrough = (el: DesignElement) => isHollow(el) && Math.min(el.w, el.h) * scale >= 32;
+
+	/** Outline around everything selected, when that is more than one element. */
+	const group = $derived(editor.selectedIds.length > 1 ? boundsOf(editor.selection) : null);
 
 	/** A table column/row border being dragged: sizes in mm along the table's own axes. */
 	let divider: {
@@ -191,8 +248,14 @@
 	function startDrag(e: PointerEvent, el: DesignElement, kind: 'move' | Handle) {
 		if (e.button !== 0) return;
 		e.stopPropagation();
-		editor.selectedId = el.id;
-		drag = { id: el.id, kind, startX: e.clientX, startY: e.clientY, orig: { x: el.x, y: el.y, w: el.w, h: el.h }, moved: false };
+		if (kind === 'move' && adds(e)) {
+			editor.toggleSelected(el.id);
+			if (!editor.selectedIds.includes(el.id)) return;
+		} else if (!editor.selectedIds.includes(el.id)) {
+			editor.selectedId = el.id;
+		}
+		const els = editor.selection;
+		drag = { id: el.id, kind, startX: e.clientX, startY: e.clientY, orig: boundsOf(els), starts: new Map(els.map((x) => [x.id, { x: x.x, y: x.y }])), moved: false };
 		try {
 			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		} catch {
@@ -200,10 +263,36 @@
 		}
 	}
 
-	function snap(value: number, targets: number[], threshold: number): { v: number; hit: number | null } {
-		let best: number | null = null;
-		for (const t of targets) if (Math.abs(value - t) <= threshold && (best === null || Math.abs(value - t) < Math.abs(value - best))) best = t;
-		return best === null ? { v: value, hit: null } : { v: best, hit: best };
+	const cfg = $derived(arrange.settings);
+	const gridMm = $derived(cfg.gridMm);
+	/** Lines closer than this would only grey out the label. */
+	const gridShown = $derived(cfg.snap && cfg.snapGrid && gridMm * scale >= 4);
+
+	/** Lines (mm) that elements snap to while they are moved: x of the vertical ones, y of the horizontal ones. */
+	function snapTargets(moving: { has(id: string): boolean }) {
+		const x: number[] = [];
+		const y: number[] = [];
+		if (cfg.snapLabel) {
+			x.push(0, W / 2, W);
+			y.push(0, H / 2, H);
+		}
+		if (cfg.snapMargins) {
+			x.push(pad.left, W - pad.right);
+			y.push(pad.top, H - pad.bottom);
+		}
+		if (cfg.snapElements) {
+			for (const el of editor.elements) {
+				if (moving.has(el.id)) continue;
+				x.push(el.x, el.x + el.w / 2, el.x + el.w);
+				y.push(el.y, el.y + el.h / 2, el.y + el.h);
+			}
+		}
+		if (cfg.snapGuides) {
+			const own = editor.activeGuides;
+			x.push(...own.v);
+			y.push(...own.h);
+		}
+		return { x, y };
 	}
 
 	function onMove(e: PointerEvent) {
@@ -220,34 +309,30 @@
 		}
 		const o = drag.orig;
 		const th = 6 / scale;
-		const vx = [0, W / 2, W, pad.left, W - pad.right];
-		const hy = [0, H / 2, H, pad.top, H - pad.bottom];
 		const gv: number[] = [];
 		const gh: number[] = [];
 		if (drag.kind === 'move') {
 			let x = o.x + dx;
 			let y = o.y + dy;
-			if (!e.altKey) {
-				// Snap left edge, center or right edge to label guides.
-				for (const off of [0, o.w / 2, o.w]) {
-					const r = snap(x + off, vx, th);
-					if (r.hit !== null) {
-						x = r.v - off;
-						gv.push(r.hit);
-						break;
-					}
-				}
-				for (const off of [0, o.h / 2, o.h]) {
-					const r = snap(y + off, hy, th);
-					if (r.hit !== null) {
-						y = r.v - off;
-						gh.push(r.hit);
-						break;
-					}
-				}
+			if (cfg.snap && !e.altKey) {
+				const { x: vx, y: hy } = snapTargets(drag.starts);
+				const sx = snapSpan(x, o.w, vx, th);
+				const sy = snapSpan(y, o.h, hy, th);
+				if (sx) {
+					x = sx.start;
+					gv.push(sx.at);
+				} else if (cfg.snapGrid) x = Math.round(x / gridMm) * gridMm;
+				if (sy) {
+					y = sy.start;
+					gh.push(sy.at);
+				} else if (cfg.snapGrid) y = Math.round(y / gridMm) * gridMm;
 			}
-			el.x = x;
-			el.y = y;
+			for (const item of editor.elements) {
+				const start = drag.starts.get(item.id);
+				if (!start) continue;
+				item.x = start.x + x - o.x;
+				item.y = start.y + y - o.y;
+			}
 		} else {
 			const k = drag.kind;
 			let { x, y, w, h } = o;
@@ -281,7 +366,11 @@
 		}
 		if (drag && !drag.moved && e?.type === 'pointerup') {
 			const el = editor.elements.find((x) => x.id === drag!.id);
-			if (el?.type === 'table' && drag.kind === 'move') pickCell(el, e.clientX, e.clientY);
+			if (!adds(e)) {
+				// A plain click on one of several selected elements selects just that one.
+				editor.selectedId = drag.id;
+				if (el?.type === 'table' && drag.kind === 'move') pickCell(el, e.clientX, e.clientY);
+			}
 		}
 		if (drag?.moved) editor.persist();
 		drag = null;
@@ -310,18 +399,24 @@
 			editor.paste();
 			return;
 		}
+		if (mod && e.key.toLowerCase() === 'a') {
+			e.preventDefault();
+			editor.selectAll();
+			return;
+		}
+		if (!editor.selectedIds.length) return;
+		// Set when a single element is selected.
 		const el = editor.selected;
-		if (!el) return;
 		if (mod && e.key.toLowerCase() === 'c') {
 			// Selected page text (e.g. the print log) keeps the browser's own copy.
 			if (window.getSelection()?.isCollapsed === false) return;
-			editor.copy(el.id);
+			editor.copy();
 		} else if (e.key === 'Delete' || e.key === 'Backspace') {
 			e.preventDefault();
-			editor.remove(el.id);
+			editor.remove();
 		} else if (mod && e.key.toLowerCase() === 'd') {
 			e.preventDefault();
-			editor.duplicate(el.id);
+			editor.duplicate();
 		} else if (e.key === 'Escape') {
 			editor.selectedId = null;
 		} else if (e.key.startsWith('Arrow')) {
@@ -329,11 +424,11 @@
 			const step = e.shiftKey ? 2 : 0.5;
 			const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
 			const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-			editor.update(el.id, { x: el.x + dx, y: el.y + dy });
-		} else if (e.key === 'Enter' && el.type === 'text') {
+			editor.nudge(dx, dy);
+		} else if (e.key === 'Enter' && el?.type === 'text') {
 			e.preventDefault();
 			editor.focusRequest++;
-		} else if (e.key === 'Enter' && el.type === 'table') {
+		} else if (e.key === 'Enter' && el?.type === 'table') {
 			e.preventDefault();
 			if (editor.tableCell?.id !== el.id) editor.tableCell = { id: el.id, r: 0, c: 0 };
 			editor.cellFocusRequest++;
@@ -354,7 +449,7 @@
 
 <div class="stage" bind:clientWidth={cw} bind:clientHeight={ch}>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="viewport" onpointerdown={() => (editor.selectedId = null)}>
+	<div class="viewport" onpointerdown={startMarquee} onpointermove={moveMarquee} onpointerup={endMarquee} onpointercancel={endMarquee} ondragstart={(e) => e.preventDefault()}>
 		<div
 			class="paper"
 			bind:this={paper}
@@ -399,25 +494,52 @@
 						{/if}
 					{/if}
 				{/if}
+				{#if gridShown}
+					<defs>
+						<pattern id="snap-grid" width={gridMm} height={gridMm} patternUnits="userSpaceOnUse">
+							<rect width={1 / scale} height={gridMm} class="grid-line" />
+							<rect width={gridMm} height={1 / scale} class="grid-line" />
+						</pattern>
+					</defs>
+					<rect x="0" y="0" width={W} height={H} fill="url(#snap-grid)" />
+				{/if}
 				{#each guides.v as gx (gx)}<line x1={gx} x2={gx} y1="0" y2={H} class="snap" vector-effect="non-scaling-stroke" />{/each}
 				{#each guides.h as gy (gy)}<line y1={gy} y2={gy} x1="0" x2={W} class="snap" vector-effect="non-scaling-stroke" />{/each}
 			</svg>
 
 			<div class="overlay" onpointermove={onMove} onpointerup={endDrag} onpointercancel={endDrag}>
+				{#if editor.guidesVisible}
+					<!-- First, so that elements stay on top and can be picked where a guide crosses them. -->
+					<Guides {paper} {scale} />
+				{/if}
 				{#each editor.elements as el (el.id)}
 					<div
 						class="box"
-						class:selected={el.id === editor.selectedId}
+						class:selected={editor.selectedIds.includes(el.id)}
+						class:hollow={seeThrough(el)}
 						style:left="{el.x * scale}px"
 						style:top="{el.y * scale}px"
 						style:width="{el.w * scale}px"
 						style:height="{el.h * scale}px"
 						onpointerdown={(e) => startDrag(e, el, 'move')}
-						ondblclick={() => el.type === 'text' && editor.focusRequest++}
+						ondblclick={() => el.type === 'text' && el.id === editor.selectedId && editor.focusRequest++}
 						role="button"
 						tabindex="-1"
 						aria-label="{el.type} element"
 					>
+						{#if el.type === 'shape' && seeThrough(el)}
+							{@const inner = Math.max(8, el.thickness * scale)}
+							{@const inset = (inner - 6) / 2}
+							{@const bw = Math.max(0, el.w * scale - inset * 2)}
+							{@const bh = Math.max(0, el.h * scale - inset * 2)}
+							<svg class="border-hit" aria-hidden="true">
+								{#if el.shape === 'ellipse'}
+									<ellipse cx={(el.w * scale) / 2} cy={(el.h * scale) / 2} rx={bw / 2} ry={bh / 2} stroke-width={inner + 6} />
+								{:else}
+									<rect x={inset} y={inset} width={bw} height={bh} stroke-width={inner + 6} />
+								{/if}
+							</svg>
+						{/if}
 						{#if el.id === editor.selectedId}
 							{#if el.type === 'table'}
 								{@const box = contentSize(el)}
@@ -448,9 +570,18 @@
 						{/if}
 					</div>
 				{/each}
+				{#each [{ box: group, name: 'group' }, { box: marquee, name: 'marquee' }] as { box, name } (name)}
+					{#if box}
+						<div class={name} style:left="{box.x * scale}px" style:top="{box.y * scale}px" style:width="{box.w * scale}px" style:height="{box.h * scale}px"></div>
+					{/if}
+				{/each}
 			</div>
 		</div>
 	</div>
+
+	{#if editor.guidesVisible}
+		<Rulers {paper} {scale} stageWidth={cw} stageHeight={ch} />
+	{/if}
 
 	{#if !editor.elements.length}
 		<div class="empty-hint">Add text or pick an icon on the left to start your label</div>
@@ -460,6 +591,7 @@
 		<div class="row">
 			<button class="btn sm icon ghost" onclick={() => editor.undo()} disabled={!editor.canUndo} title="Undo (⌘Z)"><Icon svg={Undo2} size={15} /></button>
 			<button class="btn sm icon ghost" onclick={() => editor.redo()} disabled={!editor.canRedo} title="Redo (⇧⌘Z)"><Icon svg={Redo2} size={15} /></button>
+			<SnapMenu />
 		</div>
 		<!-- How the label is shown: orientation and preview mode, as one control in the middle. -->
 		<div class="view">
@@ -482,10 +614,11 @@
 			</div>
 		</div>
 		<div class="row">
+			<GuidesMenu />
 			<button class="btn sm icon ghost zoom-out" onclick={() => zoomBy(1 / 1.25)} title="Zoom out"><Icon svg={Minus} size={15} /></button>
 			<button class="btn sm ghost zoom" onclick={() => (zoom = 'fit')} title="Fit to screen">{pct}%</button>
 			<button class="btn sm icon ghost zoom-in" onclick={() => zoomBy(1.25)} title="Zoom in"><Icon svg={Plus} size={15} /></button>
-			<button class="btn sm icon ghost" class:active={zoom === 'fit'} onclick={() => (zoom = 'fit')} title="Fit"><Icon svg={Maximize} size={14} /></button>
+			<button class="btn sm icon ghost" class:active={zoom === 'fit'} class:fitted={zoom === 'fit'} onclick={() => (zoom = 'fit')} title="Fit"><Icon svg={Maximize} size={14} /></button>
 		</div>
 	</div>
 </div>
@@ -510,6 +643,9 @@
 		place-items: center;
 		padding: 48px 48px 72px;
 		min-height: 0;
+		/* Shift+click selects elements, not the page's text (which the browser would then drag along). */
+		user-select: none;
+		-webkit-user-select: none;
 	}
 
 	.paper {
@@ -566,6 +702,11 @@
 		fill-opacity: 0.25;
 	}
 
+	.grid-line {
+		fill: #2f6fe4;
+		fill-opacity: 0.16;
+	}
+
 	.snap {
 		stroke: #e8542b;
 		stroke-width: 1;
@@ -591,7 +732,43 @@
 		outline: 1.5px solid var(--select);
 	}
 
+	/* The hollow frame lets the pointer through, except on its border and handles. */
+	.box.hollow {
+		pointer-events: none;
+	}
+
+	.border-hit {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		overflow: visible;
+	}
+
+	.border-hit > * {
+		fill: none;
+		stroke: transparent;
+		pointer-events: stroke;
+	}
+
+	.group,
+	.marquee {
+		position: absolute;
+		pointer-events: none;
+	}
+
+	.group {
+		outline: 1px dashed var(--select);
+		outline-offset: 4px;
+	}
+
+	.marquee {
+		border: 1px solid var(--select);
+		background: color-mix(in oklab, var(--select), transparent 88%);
+	}
+
 	.handle {
+		pointer-events: auto;
 		position: absolute;
 		width: 10px;
 		height: 10px;
@@ -744,9 +921,22 @@
 			font-size: 12px;
 		}
 
+		.toolbar .row {
+			gap: 0;
+		}
+
+		/* No room to zoom here; only the way back to fit is left, when it is needed. */
 		.zoom-in,
 		.zoom-out,
-		.zoom {
+		.zoom,
+		.fitted {
+			display: none;
+		}
+	}
+
+	/* The narrowest phones: the mode buttons keep only their text. */
+	@media (max-width: 385px) {
+		.mode :global(.icon) {
 			display: none;
 		}
 	}

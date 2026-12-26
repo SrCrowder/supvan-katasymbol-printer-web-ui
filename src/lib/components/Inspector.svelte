@@ -4,6 +4,7 @@
 		ArrowDownToLine, ArrowUpToLine, Bold, Contrast, Copy, Ellipsis, Italic, RotateCw, Trash2, Underline, Replace, Circle,
 		Image, Minus, QrCode, Square, SquareDashed, CircleDashed, Type, Shapes, Table, TableCellsMerge, TableCellsSplit, ArrowRight, ArrowDown
 	} from 'lucide-static';
+	import AlignPanel from './AlignPanel.svelte';
 	import Icon from './Icon.svelte';
 	import { editor } from '../stores/editor.svelte';
 	import {
@@ -142,12 +143,6 @@
 		set({ rotation: ((el.rotation + 90) % 360) as DesignElement['rotation'], w: el.h, h: el.w, x: cx - el.h / 2, y: cy - el.w / 2 });
 	}
 
-	function center(axis: 'x' | 'y') {
-		if (!el) return;
-		if (axis === 'x') set({ x: (editor.view.lengthMm - el.w) / 2 });
-		else set({ y: (editor.view.widthMm - el.h) / 2 });
-	}
-
 	const typeIcon: Record<DesignElement['type'], string> = { text: Type, icon: Shapes, shape: Square, qr: QrCode, image: Image, table: Table };
 	const isDashed = (e: ShapeElement) => !!e.dashed && (e.shape === 'line' || !e.fill);
 	const shapeIcon = (e: ShapeElement) =>
@@ -167,7 +162,16 @@
 </script>
 
 <section class="inspector">
-	{#if !el}
+	{#if editor.selectedIds.length > 1}
+		<div class="head">
+			<h3 class="section-title">{editor.selectedIds.length} elements</h3>
+			<div class="row tight">
+				<button class="btn sm icon ghost" title="Duplicate (⌘D)" onclick={() => editor.duplicate()}><Icon svg={Copy} size={15} /></button>
+				<button class="btn sm icon ghost danger" title="Delete (⌫)" onclick={() => editor.remove()}><Icon svg={Trash2} size={15} /></button>
+			</div>
+		</div>
+		<AlignPanel />
+	{:else if !el}
 		<h3 class="section-title">Layers</h3>
 		{#if editor.elements.length}
 			<div class="layers">
@@ -192,8 +196,8 @@
 				<button class="btn sm icon ghost" class:active={el.invert} title="White on black" onclick={() => set({ invert: !el.invert })}><Icon svg={Contrast} size={15} /></button>
 				<button class="btn sm icon ghost" title="Bring to front" onclick={() => editor.reorder(el.id, 'top')}><Icon svg={ArrowUpToLine} size={15} /></button>
 				<button class="btn sm icon ghost" title="Send to back" onclick={() => editor.reorder(el.id, 'bottom')}><Icon svg={ArrowDownToLine} size={15} /></button>
-				<button class="btn sm icon ghost" title="Duplicate (⌘D)" onclick={() => editor.duplicate(el.id)}><Icon svg={Copy} size={15} /></button>
-				<button class="btn sm icon ghost danger" title="Delete (⌫)" onclick={() => editor.remove(el.id)}><Icon svg={Trash2} size={15} /></button>
+				<button class="btn sm icon ghost" title="Duplicate (⌘D)" onclick={() => editor.duplicate()}><Icon svg={Copy} size={15} /></button>
+				<button class="btn sm icon ghost danger" title="Delete (⌫)" onclick={() => editor.remove()}><Icon svg={Trash2} size={15} /></button>
 			</div>
 		</div>
 
@@ -423,10 +427,7 @@
 			<label class="field"><span>Width</span><input class="input" type="number" min="1" step="0.5" value={round(el.w)} onchange={(e) => set({ w: Math.max(1, num(e)) })} /></label>
 			<label class="field"><span>Height</span><input class="input" type="number" min="1" step="0.5" value={round(el.h)} onchange={(e) => set({ h: Math.max(1, num(e)) })} /></label>
 		</div>
-		<div class="row">
-			<button class="btn sm" onclick={() => center('x')}>Center horizontally</button>
-			<button class="btn sm" onclick={() => center('y')}>Center vertically</button>
-		</div>
+		<AlignPanel />
 	{/if}
 </section>
 

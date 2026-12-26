@@ -1,5 +1,7 @@
-import { newId, type DesignElement, type ElementGeometry } from '../design/model';
+import { newId, parseGuides, type DesignElement, type ElementGeometry, type Guides } from '../design/model';
+import { alignedTo, boundsOf, distributed, type AlignEdge, type Axis, type Box } from '../design/arrange';
 import type { Family, LabelSpec } from '../printer/types';
+import { arrange, type AlignTo } from './arrange.svelte';
 import { printer } from './printer.svelte';
 
 const STORAGE_KEY = 'katasymbol-web:v1';
@@ -16,6 +18,8 @@ export interface LabelDesign {
 	family?: Family;
 	orientation: Orientation;
 	elements: DesignElement[];
+	/** Guide lines, when there are any. Never printed. */
+	guides?: Guides;
 }
 
 /** How a label comes in its own frame (lengthMm x widthMm); square counts as landscape. */
@@ -53,6 +57,9 @@ interface Saved {
 	offsetY?: number;
 	/** Orientation chosen per label id; labels without an entry are edited as they come. */
 	orientations?: Record<string, Orientation>;
+	guides?: Guides;
+	guidesVisible?: boolean;
+	guidesLocked?: boolean;
 }
 
 /** T53116, a common 40 x 30 mm T50 label, until the printer reports what is loaded. */
@@ -87,7 +94,14 @@ class EditorStore {
 	/** Follow the label detected in the printer. */
 	labelAuto = $state(true);
 	elements = $state<DesignElement[]>([]);
-	selectedId = $state<string | null>(null);
+	/** The selected elements; `selectedId` is for the places that work on a single one. */
+	selectedIds = $state<string[]>([]);
+	/** Guide lines in the editor's frame (see `Guides`). Never printed. */
+	guides = $state<Guides>({ v: [], h: [] });
+	/** Show the rulers and guides. Hidden guides don't attract elements either. */
+	guidesVisible = $state(true);
+	/** Locked guides can't be dragged. */
+	guidesLocked = $state(false);
 	density = $state(4);
 	copies = $state(1);
 	cutType = $state(0);
@@ -105,8 +119,8 @@ class EditorStore {
 	/** Bumped when the selected table cell's text field should grab focus. */
 	cellFocusRequest = $state(0);
 
-	/** Layer copied with Ctrl/Cmd+C, kept in memory for pasting. */
-	private clipboard: DesignElement | null = null;
+	/** Layers copied with Ctrl/Cmd+C, kept in memory for pasting. */
+	private clipboard: DesignElement[] = [];
 
 	private past: string[] = [];
 	private future: string[] = [];
@@ -124,10 +138,37 @@ class EditorStore {
 		if (typeof s.offsetX === 'number') this.offsetX = s.offsetX;
 		if (typeof s.offsetY === 'number') this.offsetY = s.offsetY;
 		if (s.orientations && typeof s.orientations === 'object') this.orientations = s.orientations;
+		this.guides = parseGuides(s.guides);
+		if (typeof s.guidesVisible === 'boolean') this.guidesVisible = s.guidesVisible;
+		if (typeof s.guidesLocked === 'boolean') this.guidesLocked = s.guidesLocked;
 	}
 
+	/** The selected element's id, or null when none or several are selected. */
+	get selectedId(): string | null {
+		return this.selectedIds.length === 1 ? this.selectedIds[0] : null;
+	}
+
+	set selectedId(id: string | null) {
+		this.selectedIds = id ? [id] : [];
+	}
+
+	/** The selected element, when it is the only one. */
 	get selected(): DesignElement | undefined {
 		return this.elements.find((e) => e.id === this.selectedId);
+	}
+
+	/** All selected elements, back to front. */
+	get selection(): DesignElement[] {
+		return this.elements.filter((e) => this.selectedIds.includes(e.id));
+	}
+
+	/** Add an element to the selection, or take it out. */
+	toggleSelected(id: string) {
+		this.selectedIds = this.selectedIds.includes(id) ? this.selectedIds.filter((x) => x !== id) : [...this.selectedIds, id];
+	}
+
+	selectAll() {
+		this.selectedIds = this.elements.map((e) => e.id);
 	}
 
 	/** Orientation the label is edited in. */
@@ -156,11 +197,13 @@ class EditorStore {
 
 	/** The current design, detached from the store. */
 	get design(): LabelDesign {
+		const guides = $state.snapshot(this.guides) as Guides;
 		return {
 			label: $state.snapshot(this.label) as LabelSpec,
 			family: printer.family,
 			orientation: this.orientation,
-			elements: $state.snapshot(this.elements) as DesignElement[]
+			elements: $state.snapshot(this.elements) as DesignElement[],
+			...(guides.v.length || guides.h.length ? { guides } : {})
 		};
 	}
 
@@ -178,6 +221,7 @@ class EditorStore {
 		this.label = clone(d.label);
 		this.orientations = { ...this.orientations, [d.label.id]: d.orientation };
 		this.elements = clone(d.elements);
+		this.guides = parseGuides(d.guides);
 		this.selectedId = null;
 		this.tableCell = null;
 		this.persist();
@@ -208,7 +252,10 @@ class EditorStore {
 				copies: this.copies,
 				offsetX: this.offsetX,
 				offsetY: this.offsetY,
-				orientations: $state.snapshot(this.orientations)
+				orientations: $state.snapshot(this.orientations),
+				guides: $state.snapshot(this.guides) as Guides,
+				guidesVisible: this.guidesVisible,
+				guidesLocked: this.guidesLocked
 			};
 			try {
 				localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -221,6 +268,7 @@ class EditorStore {
 	private snapshot() {
 		return JSON.stringify({
 			elements: $state.snapshot(this.elements),
+			guides: $state.snapshot(this.guides),
 			label: $state.snapshot(this.label),
 			orientations: $state.snapshot(this.orientations),
 			labelAuto: this.labelAuto,
@@ -246,9 +294,10 @@ class EditorStore {
 			if (s.family) printer.setPreferredFamily(s.family);
 		}
 		this.elements = s.elements;
+		this.guides = parseGuides(s.guides);
 		this.label = s.label;
 		if (s.orientations) this.orientations = s.orientations;
-		if (this.selectedId && !this.elements.some((e) => e.id === this.selectedId)) this.selectedId = null;
+		this.selectedIds = this.selectedIds.filter((id) => this.elements.some((e) => e.id === id));
 		this.persist();
 	}
 
@@ -271,10 +320,14 @@ class EditorStore {
 	}
 
 	add(el: DesignElement, focus = false) {
-		this.checkpoint();
-		this.elements.push(el);
-		this.selectedId = el.id;
+		this.addAll([el]);
 		if (focus) this.focusRequest++;
+	}
+
+	private addAll(els: DesignElement[]) {
+		this.checkpoint();
+		this.elements.push(...els);
+		this.selectedIds = els.map((e) => e.id);
 		this.persist();
 	}
 
@@ -286,39 +339,85 @@ class EditorStore {
 		this.persist();
 	}
 
-	remove(id = this.selectedId) {
-		if (!id) return;
+	remove(ids = this.selectedIds) {
+		if (!ids.length) return;
 		this.checkpoint();
-		this.elements = this.elements.filter((e) => e.id !== id);
-		if (this.selectedId === id) this.selectedId = null;
+		this.elements = this.elements.filter((e) => !ids.includes(e.id));
+		this.selectedIds = this.selectedIds.filter((id) => !ids.includes(id));
 		this.persist();
 	}
 
-	/** A copy of `el` with a fresh id, nudged down-right but kept on the label. */
-	private offsetCopy(el: DesignElement): DesignElement {
-		const copy = { ...clone(el), id: newId() };
-		copy.x = Math.min(copy.x + 2, this.view.lengthMm - copy.w);
-		copy.y = Math.min(copy.y + 2, this.view.widthMm - copy.h);
-		return copy;
+	/** Copies of `els` with fresh ids, nudged down-right together but kept on the label. */
+	private offsetCopies(els: DesignElement[]): DesignElement[] {
+		const box = boundsOf(els);
+		const dx = Math.min(2, this.view.lengthMm - box.w - box.x);
+		const dy = Math.min(2, this.view.widthMm - box.h - box.y);
+		return els.map((el) => ({ ...clone(el), id: newId(), x: el.x + dx, y: el.y + dy }));
 	}
 
-	duplicate(id = this.selectedId) {
-		const el = this.elements.find((e) => e.id === id);
-		if (!el) return;
-		this.add(this.offsetCopy($state.snapshot(el) as DesignElement));
+	duplicate() {
+		if (this.selection.length) this.addAll(this.offsetCopies($state.snapshot(this.selection) as DesignElement[]));
 	}
 
-	copy(id = this.selectedId) {
-		const el = this.elements.find((e) => e.id === id);
-		if (el) this.clipboard = $state.snapshot(el) as DesignElement;
+	copy() {
+		if (this.selection.length) this.clipboard = $state.snapshot(this.selection) as DesignElement[];
 	}
 
-	/** Paste the copied layer. Each paste steps further from the last, so repeats don't stack. */
+	/** Paste the copied layers. Each paste steps further from the last, so repeats don't stack. */
 	paste() {
-		if (!this.clipboard) return;
-		const copy = this.offsetCopy(this.clipboard);
-		this.clipboard = clone(copy);
-		this.add(copy);
+		if (!this.clipboard.length) return;
+		const copies = this.offsetCopies(this.clipboard);
+		this.clipboard = clone(copies);
+		this.addAll(copies);
+	}
+
+	/** Move the selected elements together. */
+	nudge(dx: number, dy: number) {
+		const els = this.selection;
+		if (!els.length) return;
+		this.checkpoint();
+		for (const el of els) {
+			el.x += dx;
+			el.y += dy;
+		}
+		this.persist();
+	}
+
+	/** What the current selection is aligned to. */
+	get alignTo(): AlignTo {
+		return this.selectedIds.length > 1 ? arrange.settings.alignTo : arrange.settings.alignOneTo;
+	}
+
+	private get alignFrame(): Box {
+		const { lengthMm: w, widthMm: h, padding: p } = this.view;
+		if (this.alignTo === 'selection') return boundsOf(this.selection);
+		if (this.alignTo === 'label') return { x: 0, y: 0, w, h };
+		return { x: p.left, y: p.top, w: w - p.left - p.right, h: h - p.top - p.bottom };
+	}
+
+	/** Line up each selected element with an edge or the centre of the frame they are aligned to. */
+	align(edge: AlignEdge) {
+		const els = this.selection;
+		if (!els.length) return;
+		const frame = this.alignFrame;
+		this.checkpoint();
+		for (const el of els) Object.assign(el, alignedTo(el, frame, edge));
+		this.persist();
+	}
+
+	/** Between themselves the outer two stay put, so it takes a third to have something to space. */
+	get canDistribute(): boolean {
+		return this.selectedIds.length >= (this.alignTo === 'selection' ? 3 : 2);
+	}
+
+	/** Leave equal gaps between the selected elements along an axis. */
+	distribute(axis: Axis) {
+		if (!this.canDistribute) return;
+		const els = this.selection;
+		const at = distributed(els, this.alignFrame, axis);
+		this.checkpoint();
+		els.forEach((el, i) => (el[axis] = at[i]));
+		this.persist();
 	}
 
 	reorder(id: string, dir: 'up' | 'down' | 'top' | 'bottom') {
@@ -339,6 +438,61 @@ class EditorStore {
 		this.persist();
 	}
 
+	/** The guides elements snap to: those showing on the label. */
+	get activeGuides(): Guides {
+		if (!this.guidesVisible) return { v: [], h: [] };
+		const on = (list: number[], size: number) => list.filter((p) => p >= 0 && p <= size);
+		return { v: on(this.guides.v, this.view.lengthMm), h: on(this.guides.h, this.view.widthMm) };
+	}
+
+	addGuide(axis: keyof Guides, pos: number) {
+		this.checkpoint();
+		this.guides[axis].push(pos);
+		this.persist();
+	}
+
+	moveGuide(axis: keyof Guides, i: number, pos: number) {
+		if (this.guides[axis][i] === pos) return;
+		this.checkpoint();
+		this.guides[axis][i] = pos;
+		this.persist();
+	}
+
+	removeGuide(axis: keyof Guides, i: number) {
+		this.checkpoint();
+		this.guides[axis].splice(i, 1);
+		this.persist();
+	}
+
+	clearGuides() {
+		this.checkpoint();
+		this.guides = { v: [], h: [] };
+		this.persist();
+	}
+
+	setGuidesVisible(on: boolean) {
+		this.guidesVisible = on;
+		this.persist();
+	}
+
+	setGuidesLocked(on: boolean) {
+		this.guidesLocked = on;
+		this.persist();
+	}
+
+	/**
+	 * Move the guides along when the design is scaled by `s` about the label's centre, so they stay
+	 * where the elements are. Without elements they keep their relative place, which loses nothing
+	 * when the label is switched back.
+	 */
+	private fitGuides(old: LabelSpec, next: LabelSpec, s: number) {
+		const fit = (from: number, to: number) => (p: number) => (this.elements.length ? p * s + (to - from * s) / 2 : (p * to) / from);
+		this.guides = {
+			v: this.guides.v.map(fit(old.lengthMm, next.lengthMm)),
+			h: this.guides.h.map(fit(old.widthMm, next.widthMm))
+		};
+	}
+
 	/**
 	 * Resize the label without scaling the design (a roll label cut to another length): the
 	 * elements keep their size and stay centered.
@@ -356,6 +510,7 @@ class EditorStore {
 			el.x += dx;
 			el.y += dy;
 		}
+		this.guides = { v: this.guides.v.map((p) => p + dx), h: this.guides.h.map((p) => p + dy) };
 		this.label = label;
 		this.persist();
 	}
@@ -414,6 +569,7 @@ class EditorStore {
 		const dy = (next.widthMm - old.widthMm * s) / 2;
 		if (!Number.isFinite(s) || s <= 0 || (Math.abs(s - 1) <= 1e-6 && !dx && !dy)) return;
 		for (const el of this.elements) scaleElement(el, s, dx, dy);
+		this.fitGuides(old, next, s);
 	}
 
 	/**
@@ -449,6 +605,7 @@ class EditorStore {
 			}
 			el.turn = { view: to, at: geometryOf(el), back: before[i] };
 		});
+		this.fitGuides(old, next, s);
 	}
 }
 

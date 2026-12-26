@@ -122,6 +122,23 @@ export interface Design {
 	elements: DesignElement[];
 }
 
+/**
+ * Guide lines to align elements to, in mm from the label's left (`v`, vertical lines) and top (`h`,
+ * horizontal ones) as shown in the editor. They are kept apart from the elements, which are all the
+ * renderer draws, so they are never printed.
+ */
+export interface Guides {
+	v: number[];
+	h: number[];
+}
+
+/** Guides read from storage or a file: whatever isn't a position is left out. */
+export function parseGuides(raw: unknown): Guides {
+	const g = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+	const list = (v: unknown) => (Array.isArray(v) ? v.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)) : []);
+	return { v: list(g.v), h: list(g.h) };
+}
+
 export const PT_TO_MM = 25.4 / 72;
 
 export const FONTS: { family: string; label: string; weights: number[] }[] = [
