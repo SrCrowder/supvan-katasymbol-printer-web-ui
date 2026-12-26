@@ -1,4 +1,5 @@
 import type { Guides } from '../design/model';
+import { arrange } from './arrange.svelte';
 import { editor } from './editor.svelte';
 
 /** Snapping distance while dragging a guide, in screen pixels. */
@@ -45,7 +46,7 @@ class GuideDragging {
 			d.pos = null;
 			return;
 		}
-		const near = e.altKey ? [] : this.targets(d.axis, size).filter((t) => Math.abs(t - raw) <= slack);
+		const near = e.altKey || !arrange.settings.snap ? [] : this.targets(d.axis, size).filter((t) => Math.abs(t - raw) <= slack);
 		// Free positions go by tenths of a millimetre, about a printer dot.
 		d.pos = near.length ? near.reduce((a, b) => (Math.abs(b - raw) < Math.abs(a - raw) ? b : a)) : Math.max(0, Math.min(size, Math.round(raw * 10) / 10));
 	}

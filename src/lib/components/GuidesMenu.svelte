@@ -47,8 +47,11 @@
 	onpointerdowncapture={(e) => {
 		if (open && !root.contains(e.target as Node)) open = false;
 	}}
-	onkeydown={(e) => {
-		if (e.key === 'Escape') open = false;
+	onkeydowncapture={(e) => {
+		if (!open || e.key !== 'Escape') return;
+		// Only closes the menu; the selection stays.
+		e.stopPropagation();
+		open = false;
 	}}
 />
 
