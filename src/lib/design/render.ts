@@ -1,7 +1,7 @@
 import qrcode from 'qrcode-generator';
 import type { Bitmap } from '../printer/types';
 import { drawIcon, loadIcons } from './icons';
-import { PT_TO_MM, tableCells, tableEdges, type Design, type DesignElement, type ImageElement, type TableElement, type TextElement } from './model';
+import { PT_TO_MM, tableCells, tableEdges, type Design, type DesignElement, type ImageElement, type ShapeElement, type TableElement, type TextElement } from './model';
 
 const images = new Map<string, HTMLImageElement>();
 
@@ -375,6 +375,27 @@ export function fittedTextWidth(el: DesignElement, dpmm: number): number {
 	return Math.max(0, ...lines.map((l) => Math.max(inkExtent(ctx, l).width, ctx.measureText(l).width))) / dpmm;
 }
 
+/**
+ * Start and length of each dash along a line, stretched or squeezed a little from `size` so the
+ * line starts and ends with a whole dash.
+ */
+function dashes(length: number, size: number): [number, number][] {
+	const count = Math.max(1, Math.round((length / size + 1) / 2));
+	const dash = length / (count * 2 - 1);
+	return Array.from({ length: count }, (_, i) => [i * 2 * dash, dash]);
+}
+
+/** Length of the outline of an ellipse (Ramanujan's approximation) or a rounded box. */
+function outlineLength(shape: ShapeElement['shape'], w: number, h: number, radius: number) {
+	if (shape === 'ellipse') {
+		const a = w / 2;
+		const b = h / 2;
+		return Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)));
+	}
+	const r = Math.min(radius, w / 2, h / 2);
+	return 2 * (w + h) - (8 - 2 * Math.PI) * r;
+}
+
 function drawElement(ctx: CanvasRenderingContext2D, el: DesignElement, scale: number, tone?: CanvasRenderingContext2D): boolean {
 	const quarter = el.rotation === 90 || el.rotation === 270;
 	const w = (quarter ? el.h : el.w) * scale;
@@ -406,15 +427,29 @@ function drawElement(ctx: CanvasRenderingContext2D, el: DesignElement, scale: nu
 			ctx.fillStyle = ink;
 			ctx.strokeStyle = ink;
 			ctx.lineWidth = t;
+			// Dashes are about twice the thickness (at least 0.6 mm) with equal gaps.
+			const dashSize = Math.max(t * 2, 0.6 * scale);
 			if (el.shape === 'line' && el.dashed) {
-				// Dashes about twice the thickness (at least 0.6 mm) with equal gaps, stretched or
-				// squeezed a little so the line starts and ends with a whole dash.
-				const count = Math.max(1, Math.round((w / Math.max(t * 2, 0.6 * scale) + 1) / 2));
-				const dash = w / (count * 2 - 1);
-				for (let i = 0; i < count; i++) ctx.fillRect(i * 2 * dash, (h - t) / 2, dash, t);
+				for (const [x, len] of dashes(w, dashSize)) ctx.fillRect(x, (h - t) / 2, len, t);
 			} else if (el.shape === 'line') {
 				ctx.fillRect(0, (h - t) / 2, w, t);
+			} else if (el.shape === 'rect' && el.dashed && !el.fill && el.radius * scale <= t / 2) {
+				// Side by side, so all four corners are drawn.
+				for (const [x, len] of dashes(w, dashSize)) {
+					ctx.fillRect(x, 0, len, t);
+					ctx.fillRect(x, h - t, len, t);
+				}
+				for (const [y, len] of dashes(h, dashSize)) {
+					ctx.fillRect(0, y, t, len);
+					ctx.fillRect(w - t, y, t, len);
+				}
 			} else {
+				if (el.dashed && !el.fill) {
+					// A whole number of dashes around the outline, so no short one shows where it closes.
+					const around = outlineLength(el.shape, Math.max(0, w - t), Math.max(0, h - t), Math.max(0, el.radius * scale - t / 2));
+					const dash = around / (Math.max(2, Math.round(around / (dashSize * 2))) * 2);
+					if (dash > 0) ctx.setLineDash([dash, dash]);
+				}
 				const p = new Path2D();
 				if (el.shape === 'rect') p.roundRect(t / 2, t / 2, w - t, h - t, Math.max(0, el.radius * scale - t / 2));
 				else p.ellipse(w / 2, h / 2, Math.max(0, w / 2 - t / 2), Math.max(0, h / 2 - t / 2), 0, 0, Math.PI * 2);
