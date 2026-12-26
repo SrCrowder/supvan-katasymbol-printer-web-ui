@@ -1,6 +1,8 @@
 # Supvan & Katasymbol web print studio
 
-**[Click here to open the app](https://khromov.github.io/supvan-katasymbol-printer-web-ui/)**
+**[Click here to open the app](https://srcrowder.github.io/supvan-katasymbol-printer-web-ui/)**
+
+A fork of [khromov/supvan-katasymbol-printer-web-ui](https://github.com/khromov/supvan-katasymbol-printer-web-ui).
 
 | Full studio                                                                                                                                                | Quick label (phone)                                                                                                                                                                      |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
