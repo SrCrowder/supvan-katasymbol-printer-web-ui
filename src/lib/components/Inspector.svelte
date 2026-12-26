@@ -1,14 +1,14 @@
 <script lang="ts">
 	import {
 		AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-		ArrowDownToLine, ArrowUpToLine, Bold, Contrast, Copy, Italic, RotateCw, Trash2, Underline, Replace, Circle,
-		Image, Minus, QrCode, Square, Type, Shapes, Table, TableCellsMerge, TableCellsSplit, ArrowRight, ArrowDown
+		ArrowDownToLine, ArrowUpToLine, Bold, Contrast, Copy, Ellipsis, Italic, RotateCw, Trash2, Underline, Replace, Circle,
+		Image, Minus, QrCode, Square, SquareDashed, CircleDashed, Type, Shapes, Table, TableCellsMerge, TableCellsSplit, ArrowRight, ArrowDown
 	} from 'lucide-static';
 	import Icon from './Icon.svelte';
 	import { editor } from '../stores/editor.svelte';
 	import {
 		FONTS, cellAt, contentSize, mergeCells, resizeTableGrid, splitCell, tableCells, tableEdges,
-		type DesignElement, type TableCell, type TableElement, type TextElement
+		type DesignElement, type ShapeElement, type TableCell, type TableElement, type TextElement
 	} from '../design/model';
 	import { iconSvg } from '../design/icons';
 	import { DEFAULT_EMOJI_GAMMA } from '../design/render';
@@ -149,13 +149,16 @@
 	}
 
 	const typeIcon: Record<DesignElement['type'], string> = { text: Type, icon: Shapes, shape: Square, qr: QrCode, image: Image, table: Table };
+	const isDashed = (e: ShapeElement) => !!e.dashed && (e.shape === 'line' || !e.fill);
+	const shapeIcon = (e: ShapeElement) =>
+		e.shape === 'ellipse' ? (isDashed(e) ? CircleDashed : Circle) : e.shape === 'line' ? (isDashed(e) ? Ellipsis : Minus) : isDashed(e) ? SquareDashed : Square;
 	const typeName = (e: DesignElement) =>
 		e.type === 'text'
 			? e.text.split('\n')[0] || 'Text'
 			: e.type === 'icon'
 				? e.name
 				: e.type === 'shape'
-					? e.shape
+					? isDashed(e) ? `dashed ${e.shape}` : e.shape
 					: e.type === 'qr'
 						? 'QR code'
 						: e.type === 'table'
@@ -172,7 +175,7 @@
 				{#each [...editor.elements].reverse() as item, i (item.id)}
 					<button class="layer" onclick={() => (editor.selectedId = item.id)}>
 						<span class="num">{editor.elements.length - i}</span>
-						{#if item.type === 'icon'}{@html iconSvg(item.name, 16, 2)}{:else}<Icon svg={item.type === 'shape' ? (item.shape === 'ellipse' ? Circle : item.shape === 'line' ? Minus : Square) : typeIcon[item.type]} size={16} />{/if}
+						{#if item.type === 'icon'}{@html iconSvg(item.name, 16, 2)}{:else}<Icon svg={item.type === 'shape' ? shapeIcon(item) : typeIcon[item.type]} size={16} />{/if}
 						<span>{typeName(item)}</span>
 					</button>
 				{/each}
@@ -284,6 +287,9 @@
 			</div>
 			{#if el.shape !== 'line'}
 				<label class="check"><input type="checkbox" checked={el.fill} onchange={(e) => set({ fill: e.currentTarget.checked })} /> Filled</label>
+			{/if}
+			{#if el.shape === 'line' || !el.fill}
+				<label class="check"><input type="checkbox" checked={!!el.dashed} onchange={(e) => set({ dashed: e.currentTarget.checked })} /> Dashed</label>
 			{/if}
 		{:else if el.type === 'qr'}
 			<label class="field">

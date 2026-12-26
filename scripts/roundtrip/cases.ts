@@ -180,6 +180,8 @@ export const CASES: Case[] = [
 			shape('line', [16.119, 15.377, 20.3, 2], { thickness: 0.7 });
 			shape('line', [16.613, 19.219, 19.7, 2], { thickness: 0.3, dashed: true });
 			shape('line', [17.371, 23.119, 2, 4.1], { rotation: 90, thickness: 1.3 });
+			shape('rect', [20.377, 21.619, 6.7, 5.3], { radius: 0, thickness: 0.3, dashed: true });
+			shape('ellipse', [28.619, 21.377, 7.9, 5.7], { thickness: 0.3, dashed: true });
 		}
 	},
 	{
