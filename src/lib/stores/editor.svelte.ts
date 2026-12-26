@@ -1,5 +1,7 @@
 import { newId, type DesignElement, type ElementGeometry } from '../design/model';
+import { alignedTo, boundsOf, distributed, type AlignEdge, type Axis, type Box } from '../design/arrange';
 import type { Family, LabelSpec } from '../printer/types';
+import { arrange, type AlignTo } from './arrange.svelte';
 import { printer } from './printer.svelte';
 
 const STORAGE_KEY = 'katasymbol-web:v1';
@@ -87,7 +89,8 @@ class EditorStore {
 	/** Follow the label detected in the printer. */
 	labelAuto = $state(true);
 	elements = $state<DesignElement[]>([]);
-	selectedId = $state<string | null>(null);
+	/** The selected elements; `selectedId` is for the places that work on a single one. */
+	selectedIds = $state<string[]>([]);
 	density = $state(4);
 	copies = $state(1);
 	cutType = $state(0);
@@ -105,8 +108,8 @@ class EditorStore {
 	/** Bumped when the selected table cell's text field should grab focus. */
 	cellFocusRequest = $state(0);
 
-	/** Layer copied with Ctrl/Cmd+C, kept in memory for pasting. */
-	private clipboard: DesignElement | null = null;
+	/** Layers copied with Ctrl/Cmd+C, kept in memory for pasting. */
+	private clipboard: DesignElement[] = [];
 
 	private past: string[] = [];
 	private future: string[] = [];
@@ -126,8 +129,32 @@ class EditorStore {
 		if (s.orientations && typeof s.orientations === 'object') this.orientations = s.orientations;
 	}
 
+	/** The selected element's id, or null when none or several are selected. */
+	get selectedId(): string | null {
+		return this.selectedIds.length === 1 ? this.selectedIds[0] : null;
+	}
+
+	set selectedId(id: string | null) {
+		this.selectedIds = id ? [id] : [];
+	}
+
+	/** The selected element, when it is the only one. */
 	get selected(): DesignElement | undefined {
 		return this.elements.find((e) => e.id === this.selectedId);
+	}
+
+	/** All selected elements, back to front. */
+	get selection(): DesignElement[] {
+		return this.elements.filter((e) => this.selectedIds.includes(e.id));
+	}
+
+	/** Add an element to the selection, or take it out. */
+	toggleSelected(id: string) {
+		this.selectedIds = this.selectedIds.includes(id) ? this.selectedIds.filter((x) => x !== id) : [...this.selectedIds, id];
+	}
+
+	selectAll() {
+		this.selectedIds = this.elements.map((e) => e.id);
 	}
 
 	/** Orientation the label is edited in. */
@@ -248,7 +275,7 @@ class EditorStore {
 		this.elements = s.elements;
 		this.label = s.label;
 		if (s.orientations) this.orientations = s.orientations;
-		if (this.selectedId && !this.elements.some((e) => e.id === this.selectedId)) this.selectedId = null;
+		this.selectedIds = this.selectedIds.filter((id) => this.elements.some((e) => e.id === id));
 		this.persist();
 	}
 
@@ -271,10 +298,14 @@ class EditorStore {
 	}
 
 	add(el: DesignElement, focus = false) {
-		this.checkpoint();
-		this.elements.push(el);
-		this.selectedId = el.id;
+		this.addAll([el]);
 		if (focus) this.focusRequest++;
+	}
+
+	private addAll(els: DesignElement[]) {
+		this.checkpoint();
+		this.elements.push(...els);
+		this.selectedIds = els.map((e) => e.id);
 		this.persist();
 	}
 
@@ -286,39 +317,85 @@ class EditorStore {
 		this.persist();
 	}
 
-	remove(id = this.selectedId) {
-		if (!id) return;
+	remove(ids = this.selectedIds) {
+		if (!ids.length) return;
 		this.checkpoint();
-		this.elements = this.elements.filter((e) => e.id !== id);
-		if (this.selectedId === id) this.selectedId = null;
+		this.elements = this.elements.filter((e) => !ids.includes(e.id));
+		this.selectedIds = this.selectedIds.filter((id) => !ids.includes(id));
 		this.persist();
 	}
 
-	/** A copy of `el` with a fresh id, nudged down-right but kept on the label. */
-	private offsetCopy(el: DesignElement): DesignElement {
-		const copy = { ...clone(el), id: newId() };
-		copy.x = Math.min(copy.x + 2, this.view.lengthMm - copy.w);
-		copy.y = Math.min(copy.y + 2, this.view.widthMm - copy.h);
-		return copy;
+	/** Copies of `els` with fresh ids, nudged down-right together but kept on the label. */
+	private offsetCopies(els: DesignElement[]): DesignElement[] {
+		const box = boundsOf(els);
+		const dx = Math.min(2, this.view.lengthMm - box.w - box.x);
+		const dy = Math.min(2, this.view.widthMm - box.h - box.y);
+		return els.map((el) => ({ ...clone(el), id: newId(), x: el.x + dx, y: el.y + dy }));
 	}
 
-	duplicate(id = this.selectedId) {
-		const el = this.elements.find((e) => e.id === id);
-		if (!el) return;
-		this.add(this.offsetCopy($state.snapshot(el) as DesignElement));
+	duplicate() {
+		if (this.selection.length) this.addAll(this.offsetCopies($state.snapshot(this.selection) as DesignElement[]));
 	}
 
-	copy(id = this.selectedId) {
-		const el = this.elements.find((e) => e.id === id);
-		if (el) this.clipboard = $state.snapshot(el) as DesignElement;
+	copy() {
+		if (this.selection.length) this.clipboard = $state.snapshot(this.selection) as DesignElement[];
 	}
 
-	/** Paste the copied layer. Each paste steps further from the last, so repeats don't stack. */
+	/** Paste the copied layers. Each paste steps further from the last, so repeats don't stack. */
 	paste() {
-		if (!this.clipboard) return;
-		const copy = this.offsetCopy(this.clipboard);
-		this.clipboard = clone(copy);
-		this.add(copy);
+		if (!this.clipboard.length) return;
+		const copies = this.offsetCopies(this.clipboard);
+		this.clipboard = clone(copies);
+		this.addAll(copies);
+	}
+
+	/** Move the selected elements together. */
+	nudge(dx: number, dy: number) {
+		const els = this.selection;
+		if (!els.length) return;
+		this.checkpoint();
+		for (const el of els) {
+			el.x += dx;
+			el.y += dy;
+		}
+		this.persist();
+	}
+
+	/** What the current selection is aligned to. */
+	get alignTo(): AlignTo {
+		return this.selectedIds.length > 1 ? arrange.settings.alignTo : arrange.settings.alignOneTo;
+	}
+
+	private get alignFrame(): Box {
+		const { lengthMm: w, widthMm: h, padding: p } = this.view;
+		if (this.alignTo === 'selection') return boundsOf(this.selection);
+		if (this.alignTo === 'label') return { x: 0, y: 0, w, h };
+		return { x: p.left, y: p.top, w: w - p.left - p.right, h: h - p.top - p.bottom };
+	}
+
+	/** Line up each selected element with an edge or the centre of the frame they are aligned to. */
+	align(edge: AlignEdge) {
+		const els = this.selection;
+		if (!els.length) return;
+		const frame = this.alignFrame;
+		this.checkpoint();
+		for (const el of els) Object.assign(el, alignedTo(el, frame, edge));
+		this.persist();
+	}
+
+	/** Between themselves the outer two stay put, so it takes a third to have something to space. */
+	get canDistribute(): boolean {
+		return this.selectedIds.length >= (this.alignTo === 'selection' ? 3 : 2);
+	}
+
+	/** Leave equal gaps between the selected elements along an axis. */
+	distribute(axis: Axis) {
+		if (!this.canDistribute) return;
+		const els = this.selection;
+		const at = distributed(els, this.alignFrame, axis);
+		this.checkpoint();
+		els.forEach((el, i) => (el[axis] = at[i]));
+		this.persist();
 	}
 
 	reorder(id: string, dir: 'up' | 'down' | 'top' | 'bottom') {
