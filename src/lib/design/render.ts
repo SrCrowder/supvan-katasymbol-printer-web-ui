@@ -191,17 +191,21 @@ function drawQr(ctx: CanvasRenderingContext2D, value: string, w: number, h: numb
 	qr.addData(value || ' ');
 	qr.make();
 	const n = qr.getModuleCount();
-	const size = Math.min(w, h);
-	// Snap modules to whole device pixels so printed modules have equal size.
 	const t = ctx.getTransform();
 	const devScale = Math.hypot(t.a, t.b) || 1;
-	const modDev = Math.max(1, Math.floor((size * devScale) / n));
-	const mod = modDev / devScale;
+	// The code fills its box, but modules never get smaller than a device pixel.
+	const mod = Math.max(Math.min(w, h) / n, 1 / devScale);
 	const ox = (w - mod * n) / 2;
 	const oy = (h - mod * n) / 2;
+	// Snap the edges between modules to device pixels, not the module size: whole-pixel modules made
+	// a dense code jump by half its size (2 to 3 dots) while resizing. This way modules differ by at
+	// most one pixel and none strays more than half a pixel from its place.
+	const grid = pixelGrid(ctx);
+	const xs = Array.from({ length: n + 1 }, (_, i) => grid.x(ox + i * mod));
+	const ys = Array.from({ length: n + 1 }, (_, i) => grid.y(oy + i * mod));
 	ctx.fillStyle = ink;
 	for (let r = 0; r < n; r++)
-		for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(ox + c * mod, oy + r * mod, mod + 0.01, mod + 0.01);
+		for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(xs[c], ys[r], xs[c + 1] - xs[c], ys[r + 1] - ys[r]);
 }
 
 /**
