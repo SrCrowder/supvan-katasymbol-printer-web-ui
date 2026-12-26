@@ -1,4 +1,4 @@
-import { newId, type DesignElement, type ElementGeometry } from '../design/model';
+import { newId, parseGuides, type DesignElement, type ElementGeometry, type Guides } from '../design/model';
 import type { Family, LabelSpec } from '../printer/types';
 import { printer } from './printer.svelte';
 
@@ -16,6 +16,8 @@ export interface LabelDesign {
 	family?: Family;
 	orientation: Orientation;
 	elements: DesignElement[];
+	/** Guide lines, when there are any. Never printed. */
+	guides?: Guides;
 }
 
 /** How a label comes in its own frame (lengthMm x widthMm); square counts as landscape. */
@@ -53,6 +55,9 @@ interface Saved {
 	offsetY?: number;
 	/** Orientation chosen per label id; labels without an entry are edited as they come. */
 	orientations?: Record<string, Orientation>;
+	guides?: Guides;
+	guidesVisible?: boolean;
+	guidesLocked?: boolean;
 }
 
 /** T53116, a common 40 x 30 mm T50 label, until the printer reports what is loaded. */
@@ -88,6 +93,12 @@ class EditorStore {
 	labelAuto = $state(true);
 	elements = $state<DesignElement[]>([]);
 	selectedId = $state<string | null>(null);
+	/** Guide lines in the editor's frame (see `Guides`). Never printed. */
+	guides = $state<Guides>({ v: [], h: [] });
+	/** Show the rulers and guides. Hidden guides don't attract elements either. */
+	guidesVisible = $state(true);
+	/** Locked guides can't be dragged. */
+	guidesLocked = $state(false);
 	density = $state(4);
 	copies = $state(1);
 	cutType = $state(0);
@@ -124,6 +135,9 @@ class EditorStore {
 		if (typeof s.offsetX === 'number') this.offsetX = s.offsetX;
 		if (typeof s.offsetY === 'number') this.offsetY = s.offsetY;
 		if (s.orientations && typeof s.orientations === 'object') this.orientations = s.orientations;
+		this.guides = parseGuides(s.guides);
+		if (typeof s.guidesVisible === 'boolean') this.guidesVisible = s.guidesVisible;
+		if (typeof s.guidesLocked === 'boolean') this.guidesLocked = s.guidesLocked;
 	}
 
 	get selected(): DesignElement | undefined {
@@ -156,11 +170,13 @@ class EditorStore {
 
 	/** The current design, detached from the store. */
 	get design(): LabelDesign {
+		const guides = $state.snapshot(this.guides) as Guides;
 		return {
 			label: $state.snapshot(this.label) as LabelSpec,
 			family: printer.family,
 			orientation: this.orientation,
-			elements: $state.snapshot(this.elements) as DesignElement[]
+			elements: $state.snapshot(this.elements) as DesignElement[],
+			...(guides.v.length || guides.h.length ? { guides } : {})
 		};
 	}
 
@@ -178,6 +194,7 @@ class EditorStore {
 		this.label = clone(d.label);
 		this.orientations = { ...this.orientations, [d.label.id]: d.orientation };
 		this.elements = clone(d.elements);
+		this.guides = parseGuides(d.guides);
 		this.selectedId = null;
 		this.tableCell = null;
 		this.persist();
@@ -208,7 +225,10 @@ class EditorStore {
 				copies: this.copies,
 				offsetX: this.offsetX,
 				offsetY: this.offsetY,
-				orientations: $state.snapshot(this.orientations)
+				orientations: $state.snapshot(this.orientations),
+				guides: $state.snapshot(this.guides) as Guides,
+				guidesVisible: this.guidesVisible,
+				guidesLocked: this.guidesLocked
 			};
 			try {
 				localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -221,6 +241,7 @@ class EditorStore {
 	private snapshot() {
 		return JSON.stringify({
 			elements: $state.snapshot(this.elements),
+			guides: $state.snapshot(this.guides),
 			label: $state.snapshot(this.label),
 			orientations: $state.snapshot(this.orientations),
 			labelAuto: this.labelAuto,
@@ -246,6 +267,7 @@ class EditorStore {
 			if (s.family) printer.setPreferredFamily(s.family);
 		}
 		this.elements = s.elements;
+		this.guides = parseGuides(s.guides);
 		this.label = s.label;
 		if (s.orientations) this.orientations = s.orientations;
 		if (this.selectedId && !this.elements.some((e) => e.id === this.selectedId)) this.selectedId = null;
@@ -339,6 +361,61 @@ class EditorStore {
 		this.persist();
 	}
 
+	/** The guides elements snap to: those showing on the label. */
+	get activeGuides(): Guides {
+		if (!this.guidesVisible) return { v: [], h: [] };
+		const on = (list: number[], size: number) => list.filter((p) => p >= 0 && p <= size);
+		return { v: on(this.guides.v, this.view.lengthMm), h: on(this.guides.h, this.view.widthMm) };
+	}
+
+	addGuide(axis: keyof Guides, pos: number) {
+		this.checkpoint();
+		this.guides[axis].push(pos);
+		this.persist();
+	}
+
+	moveGuide(axis: keyof Guides, i: number, pos: number) {
+		if (this.guides[axis][i] === pos) return;
+		this.checkpoint();
+		this.guides[axis][i] = pos;
+		this.persist();
+	}
+
+	removeGuide(axis: keyof Guides, i: number) {
+		this.checkpoint();
+		this.guides[axis].splice(i, 1);
+		this.persist();
+	}
+
+	clearGuides() {
+		this.checkpoint();
+		this.guides = { v: [], h: [] };
+		this.persist();
+	}
+
+	setGuidesVisible(on: boolean) {
+		this.guidesVisible = on;
+		this.persist();
+	}
+
+	setGuidesLocked(on: boolean) {
+		this.guidesLocked = on;
+		this.persist();
+	}
+
+	/**
+	 * Move the guides along when the design is scaled by `s` about the label's centre, so they stay
+	 * where the elements are. Without elements they keep their relative place, which loses nothing
+	 * when the label is switched back.
+	 */
+	private fitGuides(old: LabelSpec, next: LabelSpec, s: number) {
+		const fit = (from: number, to: number) => (p: number) => (this.elements.length ? p * s + (to - from * s) / 2 : (p * to) / from);
+		this.guides = {
+			v: this.guides.v.map(fit(old.lengthMm, next.lengthMm)),
+			h: this.guides.h.map(fit(old.widthMm, next.widthMm))
+		};
+	}
+
 	/**
 	 * Resize the label without scaling the design (a roll label cut to another length): the
 	 * elements keep their size and stay centered.
@@ -356,6 +433,7 @@ class EditorStore {
 			el.x += dx;
 			el.y += dy;
 		}
+		this.guides = { v: this.guides.v.map((p) => p + dx), h: this.guides.h.map((p) => p + dy) };
 		this.label = label;
 		this.persist();
 	}
@@ -414,6 +492,7 @@ class EditorStore {
 		const dy = (next.widthMm - old.widthMm * s) / 2;
 		if (!Number.isFinite(s) || s <= 0 || (Math.abs(s - 1) <= 1e-6 && !dx && !dy)) return;
 		for (const el of this.elements) scaleElement(el, s, dx, dy);
+		this.fitGuides(old, next, s);
 	}
 
 	/**
@@ -449,6 +528,7 @@ class EditorStore {
 			}
 			el.turn = { view: to, at: geometryOf(el), back: before[i] };
 		});
+		this.fitGuides(old, next, s);
 	}
 }
 

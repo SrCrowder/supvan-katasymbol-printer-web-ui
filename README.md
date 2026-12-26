@@ -17,6 +17,10 @@ npm install
 npm run dev        # https://localhost:5173 (self-signed, also on the LAN), open in Chrome or Edge
 ```
 
+Drag from the rulers along the editor's edges to add **guide lines**. Elements snap to them (hold Alt
+to move freely), and they are never printed. Drag a guide off the label to remove it, or use the guides
+button in the toolbar to type exact positions, lock them or hide them. Templates keep their guides.
+
 Click **Connect printer** and pick the SUPVAN "USB Device". After the first time the app reconnects
 automatically. The printer's loaded label is detected (T50/T80 and G series) and the design follows it.
 

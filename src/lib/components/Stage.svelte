@@ -2,6 +2,9 @@
 	import { Maximize, Minus, Plus, Redo2, Undo2, Grid3x3, Sparkles, RectangleHorizontal, RectangleVertical } from 'lucide-static';
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
+	import Guides from './Guides.svelte';
+	import GuidesMenu from './GuidesMenu.svelte';
+	import Rulers from './Rulers.svelte';
 	import { editor } from '../stores/editor.svelte';
 	import { printer } from '../stores/printer.svelte';
 	import { templates } from '../stores/templates.svelte';
@@ -18,7 +21,7 @@
 	let zoom = $state<number | 'fit'>('fit');
 	let mode = $state<Mode>(readMode());
 	let canvas: HTMLCanvasElement;
-	let paper: HTMLDivElement;
+	let paper = $state<HTMLDivElement>()!;
 	let guides = $state<{ v: number[]; h: number[] }>({ v: [], h: [] });
 
 	function readMode(): Mode {
@@ -220,8 +223,9 @@
 		}
 		const o = drag.orig;
 		const th = 6 / scale;
-		const vx = [0, W / 2, W, pad.left, W - pad.right];
-		const hy = [0, H / 2, H, pad.top, H - pad.bottom];
+		const own = editor.activeGuides;
+		const vx = [0, W / 2, W, pad.left, W - pad.right, ...own.v];
+		const hy = [0, H / 2, H, pad.top, H - pad.bottom, ...own.h];
 		const gv: number[] = [];
 		const gh: number[] = [];
 		if (drag.kind === 'move') {
@@ -404,6 +408,10 @@
 			</svg>
 
 			<div class="overlay" onpointermove={onMove} onpointerup={endDrag} onpointercancel={endDrag}>
+				{#if editor.guidesVisible}
+					<!-- First, so that elements stay on top and can be picked where a guide crosses them. -->
+					<Guides {paper} {scale} />
+				{/if}
 				{#each editor.elements as el (el.id)}
 					<div
 						class="box"
@@ -452,6 +460,10 @@
 		</div>
 	</div>
 
+	{#if editor.guidesVisible}
+		<Rulers {paper} {scale} stageWidth={cw} stageHeight={ch} />
+	{/if}
+
 	{#if !editor.elements.length}
 		<div class="empty-hint">Add text or pick an icon on the left to start your label</div>
 	{/if}
@@ -482,10 +494,11 @@
 			</div>
 		</div>
 		<div class="row">
+			<GuidesMenu />
 			<button class="btn sm icon ghost zoom-out" onclick={() => zoomBy(1 / 1.25)} title="Zoom out"><Icon svg={Minus} size={15} /></button>
 			<button class="btn sm ghost zoom" onclick={() => (zoom = 'fit')} title="Fit to screen">{pct}%</button>
 			<button class="btn sm icon ghost zoom-in" onclick={() => zoomBy(1.25)} title="Zoom in"><Icon svg={Plus} size={15} /></button>
-			<button class="btn sm icon ghost" class:active={zoom === 'fit'} onclick={() => (zoom = 'fit')} title="Fit"><Icon svg={Maximize} size={14} /></button>
+			<button class="btn sm icon ghost zoom-fit" class:active={zoom === 'fit'} onclick={() => (zoom = 'fit')} title="Fit"><Icon svg={Maximize} size={14} /></button>
 		</div>
 	</div>
 </div>
@@ -746,6 +759,7 @@
 
 		.zoom-in,
 		.zoom-out,
+		.zoom-fit,
 		.zoom {
 			display: none;
 		}
