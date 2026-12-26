@@ -70,7 +70,7 @@ export interface ShapeElement extends Base {
 	thickness: number;
 	fill: boolean;
 	radius: number;
-	/** Lines only: draw dashed, e.g. as a cut guide. */
+	/** Draw the line or border dashed, e.g. as a cut guide. Ignored when filled. */
 	dashed?: boolean;
 }
 
