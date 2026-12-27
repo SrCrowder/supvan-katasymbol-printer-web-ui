@@ -1,21 +1,23 @@
 <script lang="ts">
 	import {
 		AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-		ArrowDownToLine, ArrowUpToLine, Bold, Contrast, Copy, Ellipsis, Italic, RotateCw, Trash2, Underline, Replace, Circle,
+		ArrowDownToLine, ArrowUpToLine, Barcode, Bold, Contrast, Copy, Ellipsis, Italic, RotateCw, Trash2, Underline, Replace, Circle,
 		Image, Minus, QrCode, Square, SquareDashed, CircleDashed, Type, Shapes, Table, TableCellsMerge, TableCellsSplit, ArrowRight, ArrowDown
 	} from 'lucide-static';
 	import AlignPanel from './AlignPanel.svelte';
 	import Icon from './Icon.svelte';
 	import { editor } from '../stores/editor.svelte';
+	import { printer } from '../stores/printer.svelte';
 	import {
 		FONTS, cellAt, contentSize, mergeCells, resizeTableGrid, splitCell, tableCells, tableEdges,
-		type DesignElement, type ShapeElement, type TableCell, type TableElement, type TextElement
+		type BarcodeElement, type DesignElement, type ShapeElement, type TableCell, type TableElement, type TextElement
 	} from '../design/model';
+	import { SAMPLES, encodeBarcode, isReadable, moduleDots, widened } from '../design/barcode';
 	import { iconSvg } from '../design/icons';
 	import { DEFAULT_EMOJI_GAMMA } from '../design/render';
 
 	const el = $derived(editor.selected);
-	let textArea = $state<HTMLTextAreaElement>();
+	let textArea = $state<HTMLTextAreaElement | HTMLInputElement>();
 	/** Only a new request focuses; the field remounting on selection (e.g. a paste) must not. */
 	let handledFocus = editor.focusRequest;
 
@@ -143,7 +145,43 @@
 		set({ rotation: ((el.rotation + 90) % 360) as DesignElement['rotation'], w: el.h, h: el.w, x: cx - el.h / 2, y: cy - el.w / 2 });
 	}
 
-	const typeIcon: Record<DesignElement['type'], string> = { text: Type, icon: Shapes, shape: Square, qr: QrCode, image: Image, table: Table };
+	// ---- Barcodes ----
+	/** Filled in per label when printing a series, so there is nothing to check yet. */
+	const hasPlaceholder = (value: string) => /\{[^{}]+\}/.test(value);
+
+	/** What is wrong with the barcode, if anything, and the change that makes it wide enough. */
+	const barcode = $derived.by(() => {
+		if (el?.type !== 'barcode' || hasPlaceholder(el.value)) return null;
+		const code = encodeBarcode(el.format, el.value);
+		if (typeof code === 'string') return { problem: code, fix: null };
+		const width = contentSize(el).w;
+		if (isReadable(code, width, printer.dpmm)) return null;
+		const fix = widened(el, code, editor.view.lengthMm, editor.view.widthMm, printer.dpmm);
+		const problem = moduleDots(width, code, printer.dpmm) ? 'The bars are too thin for most readers.' : 'The barcode is too wide for its box.';
+		if (fix) return { problem, fix };
+		const turned = { ...el, rotation: el.rotation === 90 || el.rotation === 270 ? 0 : 90 } as BarcodeElement;
+		const turnable = widened(turned, code, editor.view.lengthMm, editor.view.widthMm, printer.dpmm);
+		return { problem: `${problem} The label has no room for a larger one${turnable ? ' this way: turn the barcode.' : ': shorten the content or use a larger label.'}`, fix };
+	});
+
+	/** Change a barcode's content. One that could be read grows with it, so that it still can. */
+	function setBarcode(b: BarcodeElement, patch: Partial<BarcodeElement>, record = true) {
+		const { dpmm } = printer;
+		const before = encodeBarcode(b.format, b.value);
+		const next = { ...($state.snapshot(b) as BarcodeElement), ...patch };
+		const after = encodeBarcode(next.format, next.value);
+		const width = contentSize(b).w;
+		const outgrown = typeof after !== 'string' && !isReadable(after, width, dpmm) && (typeof before === 'string' || isReadable(before, width, dpmm));
+		const grow = outgrown ? widened(next, after, editor.view.lengthMm, editor.view.widthMm, dpmm) : null;
+		editor.update(b.id, { ...patch, ...grow }, record);
+	}
+
+	function setFormat(b: BarcodeElement, format: BarcodeElement['format']) {
+		if (format === b.format) return;
+		setBarcode(b, { format, ...(b.value === SAMPLES[b.format] ? { value: SAMPLES[format] } : {}) });
+	}
+
+	const typeIcon: Record<DesignElement['type'], string> = { text: Type, icon: Shapes, shape: Square, qr: QrCode, barcode: Barcode, image: Image, table: Table };
 	const isDashed = (e: ShapeElement) => !!e.dashed && (e.shape === 'line' || !e.fill);
 	const shapeIcon = (e: ShapeElement) =>
 		e.shape === 'ellipse' ? (isDashed(e) ? CircleDashed : Circle) : e.shape === 'line' ? (isDashed(e) ? Ellipsis : Minus) : isDashed(e) ? SquareDashed : Square;
@@ -156,7 +194,9 @@
 					? isDashed(e) ? `dashed ${e.shape}` : e.shape
 					: e.type === 'qr'
 						? 'QR code'
-						: e.type === 'table'
+						: e.type === 'barcode'
+							? `Barcode ${e.value}`
+							: e.type === 'table'
 							? `Table ${e.rowHeights.length} × ${e.colWidths.length}`
 							: 'Image';
 </script>
@@ -300,6 +340,35 @@
 				<span>Content (URL or text)</span>
 				<textarea class="input" rows="2" bind:this={textArea} value={el.value} onfocus={() => editor.checkpoint()} oninput={(e) => live({ value: e.currentTarget.value })}></textarea>
 			</label>
+		{:else if el.type === 'barcode'}
+			{@const b = el as BarcodeElement}
+			<div class="segmented">
+				<button class:on={b.format === 'ean13'} onclick={() => setFormat(b, 'ean13')} title="The barcode on shop products">EAN-13</button>
+				<button class:on={b.format === 'code128'} onclick={() => setFormat(b, 'code128')} title="Letters and digits, for your own references">Code 128</button>
+			</div>
+			<label class="field">
+				<span>{b.format === 'ean13' ? '12 digits (the 13th is worked out) or all 13' : 'Letters, digits and symbols'}</span>
+				<input
+					class="input"
+					type="text"
+					autocomplete="off"
+					spellcheck="false"
+					bind:this={textArea}
+					value={b.value}
+					onfocus={() => editor.checkpoint()}
+					oninput={(e) => setBarcode(b, { value: e.currentTarget.value }, false)}
+				/>
+			</label>
+			{#if barcode}
+				<p class="problem" role="status">{barcode.problem}</p>
+				{#if barcode.fix}
+					{@const fix = barcode.fix}
+					<button class="btn sm" onclick={() => set(fix)}>Make it wide enough</button>
+				{/if}
+			{:else if b.invert}
+				<p class="problem" role="status">Many readers can't read white bars on black.</p>
+			{/if}
+			<label class="check"><input type="checkbox" checked={b.showText} onchange={(e) => set({ showText: e.currentTarget.checked })} /> Show the content under the bars</label>
 		{:else if el.type === 'table'}
 			{@const t = el as TableElement}
 			<!-- Two levels: the selected cell first, then settings for the whole table. -->
@@ -598,6 +667,12 @@
 	}
 
 	.danger:hover:not(:disabled) {
+		color: var(--err);
+	}
+
+	.problem {
+		margin: 0;
+		font-size: 13px;
 		color: var(--err);
 	}
 

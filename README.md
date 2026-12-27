@@ -8,7 +8,7 @@
 
 Design and print labels on Katasymbol / Supvan label printers straight from the browser, over USB or Bluetooth.
 A web replacement for the KatasymbolEditor desktop app: add text, icons (all ~1,850 Lucide icons,
-searchable), QR codes, shapes, images and tables, edit the label in portrait or landscape, see
+searchable), QR codes, barcodes (EAN-13 and Code 128), shapes, images and tables, edit the label in portrait or landscape, see
 exactly which dots will print, and print. Drag over the label (or Shift+click) to select several
 elements, then move, align or space them together; the magnet button sets what elements snap to. Designs can be saved as named templates in the browser
 (**Templates** in the header) and exported to / imported from `.json` files.
@@ -211,7 +211,8 @@ SUPRINT Android app. Models listed only in SupvanEditor are not hardware-tested:
     these exact settings, so don't replace it with stock LZMA-JS.
 - `src/lib/design/`: the label document model and a canvas renderer. Text, icons, shapes and QR codes
   use the official 180 threshold; emoji are dithered (saturation-aware, outlined) so they keep their
-  shading; images have their own threshold/dither controls. Table lines are snapped to whole dots.
+  shading; images have their own threshold/dither controls. Table lines are snapped to whole dots, and a
+  barcode's bars are always a whole number of dots wide (`barcode.ts`), so that readers can read them.
   The portrait/landscape toggle edits the label turned a quarter turn (remembered per label); the
   design is rendered in that frame and the bitmap is turned 90° back onto the label just before
   printing, so the printer drivers are unchanged.
