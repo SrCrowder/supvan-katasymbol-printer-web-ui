@@ -61,6 +61,18 @@ class SeriesStore {
 		return this.on && row ? fillElements(els, this.data.fields, row) : els;
 	}
 
+	/** One element as each label to print has it: just as it is when the series doesn't change it. */
+	variants<T extends DesignElement>(el: T): T[] {
+		const plain = $state.snapshot(el) as T;
+		if (!this.on || !placeholderUse([plain], this.data.fields).used.length) return [plain];
+		return this.data.rows.slice(this.from - 1, this.to).map((row) => fillElements([plain], this.data.fields, row)[0] as T);
+	}
+
+	/** The variant of a code with the most content, which is the one that needs the most room. */
+	longest<T extends DesignElement & { value: string }>(el: T): T {
+		return this.variants(el).reduce((a, b) => (b.value.length > a.value.length ? b : a));
+	}
+
 	/** The design of every label to print. */
 	printElements(): DesignElement[][] {
 		if (!this.on) return [this.elements()];

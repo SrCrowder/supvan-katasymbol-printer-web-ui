@@ -52,15 +52,17 @@
 	function insert(field: string) {
 		const mark = `{${field}}`;
 		const active = document.activeElement;
-		if (active instanceof HTMLTextAreaElement && active.closest('.inspector')) {
-			active.setRangeText(mark, active.selectionStart, active.selectionEnd, 'end');
+		const typing = active instanceof HTMLTextAreaElement || (active instanceof HTMLInputElement && /^(text|tel)$/.test(active.type));
+		if (typing && active.closest('.inspector')) {
+			active.setRangeText(mark, active.selectionStart ?? active.value.length, active.selectionEnd ?? active.value.length, 'end');
 			active.dispatchEvent(new InputEvent('input', { bubbles: true }));
 			return;
 		}
 		const el = editor.selected;
 		if (el?.type === 'text') {
 			editor.update(el.id, { text: el.text + (el.text && !/\s$/.test(el.text) ? ' ' : '') + mark });
-		} else if (el && 'value' in el && typeof el.value === 'string') {
+		} else if (el && 'value' in el && typeof el.value === 'string' && !/^(WIFI:|BEGIN:VCARD)/i.test(el.value)) {
+			// Not at the end of a Wi-Fi network or contact: there it would be outside every field.
 			editor.update(el.id, { value: el.value + mark } as Partial<DesignElement>);
 		} else {
 			const { lengthMm: w, widthMm: h, padding: p } = editor.view;

@@ -101,6 +101,20 @@ function encodeCode128(value: string): Barcode | string {
 /** The barcode for `value`, or a sentence saying why there is none. */
 export const encodeBarcode = (format: BarcodeFormat, value: string): Barcode | string => (format === 'ean13' ? encodeEan13(value) : encodeCode128(value));
 
+/**
+ * Of a barcode's variants in a series, the one that decides whether they all print: the first that
+ * can't be encoded, as a sentence saying why, else the one with the most bars.
+ */
+export function hardestBarcode(els: BarcodeElement[]): Barcode | string {
+	let hardest: Barcode | null = null;
+	for (const el of els) {
+		const code = encodeBarcode(el.format, el.value);
+		if (typeof code === 'string') return code;
+		if (!hardest || code.modules.length > hardest.modules.length) hardest = code;
+	}
+	return hardest ?? encodeBarcode('code128', '');
+}
+
 // ---- Size ----
 
 /** Thinnest bar, in mm, that phones and ordinary readers pick up reliably. */
