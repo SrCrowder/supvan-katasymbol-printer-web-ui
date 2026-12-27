@@ -10,7 +10,7 @@
 	} from '../design/qr';
 
 	/** Mount one per element (`{#key el.id}`): which form is open belongs to the element. */
-	let { el, textArea = $bindable() }: { el: QrElement; textArea?: HTMLTextAreaElement } = $props();
+	let { el, textArea = $bindable() }: { el: QrElement; textArea?: HTMLTextAreaElement | HTMLInputElement } = $props();
 
 	type View = 'text' | 'wifi' | 'contact';
 	const viewOf = (value: string): View => (parseWifi(value) ? 'wifi' : parseContact(value) ? 'contact' : 'text');
