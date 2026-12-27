@@ -6,6 +6,7 @@
 	import { editor } from '../stores/editor.svelte';
 	import { printer } from '../stores/printer.svelte';
 	import { renderBitmap, bitmapToCanvas } from '../design/render';
+	import { qrIssue } from '../design/qr';
 	import { familyOptions } from '../printer/options';
 	import { fromBitmap, rotate, toBitmap } from '../printer/bitmap';
 	import type { DesignElement } from '../design/model';
@@ -92,6 +93,8 @@
 	const offsetY = $derived(clampOffset(editor.offsetY));
 	const offsetMm = (v: number) => ((v * opts.offset.dots) / printer.dpmm).toFixed(1);
 	const warnings = $derived(printer.status?.warnings ?? []);
+	/** A QR code that may not scan. The selected one is left out: its settings say so already. */
+	const badQr = $derived(editor.elements.find((e) => e.type === 'qr' && e.id !== editor.selectedId && qrIssue(e, printer.dpmm)));
 </script>
 
 <section class="block">
@@ -135,6 +138,12 @@
 	{#each warnings as msg (msg)}
 		<div class="note warn"><Icon svg={TriangleAlert} size={15} /> {msg}</div>
 	{/each}
+	{#if badQr}
+		<div class="note warn">
+			<Icon svg={TriangleAlert} size={15} /> A QR code may not scan.
+			<button class="btn sm" onclick={() => (editor.selectedId = badQr.id)}>Show</button>
+		</div>
+	{/if}
 	{#if printer.error && printer.connected}
 		<div class="note err"><Icon svg={CircleAlert} size={15} /> {printer.error}</div>
 	{/if}

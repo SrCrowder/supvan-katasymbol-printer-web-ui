@@ -57,7 +57,7 @@ function isElement(el: unknown): el is DesignElement {
 		case 'shape':
 			return (el.shape === 'rect' || el.shape === 'ellipse' || el.shape === 'line') && isNum(el.thickness) && isBool(el.fill) && isNum(el.radius) && opt(el.dashed, isBool);
 		case 'qr':
-			return isStr(el.value);
+			return isStr(el.value) && opt(el.level, (v) => v === 'L' || v === 'M' || v === 'Q' || v === 'H');
 		case 'barcode':
 			return (el.format === 'ean13' || el.format === 'code128') && isStr(el.value) && isBool(el.showText);
 		case 'image':

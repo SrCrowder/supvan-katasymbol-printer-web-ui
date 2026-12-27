@@ -7,6 +7,7 @@
 	} from 'lucide-static';
 	import AlignPanel from './AlignPanel.svelte';
 	import Icon from './Icon.svelte';
+	import QrFields from './QrFields.svelte';
 	import { editor } from '../stores/editor.svelte';
 	import { printer } from '../stores/printer.svelte';
 	import {
@@ -388,10 +389,7 @@
 				<label class="check"><input type="checkbox" checked={!!el.dashed} onchange={(e) => set({ dashed: e.currentTarget.checked })} /> Dashed</label>
 			{/if}
 		{:else if el.type === 'qr'}
-			<label class="field">
-				<span>Content (URL or text)</span>
-				<textarea class="input" rows="2" bind:this={textArea} value={el.value} onfocus={() => editor.checkpoint()} oninput={(e) => live({ value: e.currentTarget.value })}></textarea>
-			</label>
+			{#key el.id}<QrFields {el} bind:textArea />{/key}
 		{:else if el.type === 'barcode'}
 			{@const b = el as BarcodeElement}
 			<div class="segmented">
