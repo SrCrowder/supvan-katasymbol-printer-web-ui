@@ -139,7 +139,7 @@ export const es = {
 	'dashed rect': 'recuadro discontinuo',
 	'dashed ellipse': 'elipse discontinua',
 	'dashed line': 'línea discontinua',
-	barcode: 'código de barras',
+	barcode: 'barras',
 	'Barcode {value}': 'Código de barras {value}',
 	'Table {rows} × {cols}': 'Tabla de {rows} × {cols}',
 	'Rotate 90°': 'Girar 90°',
