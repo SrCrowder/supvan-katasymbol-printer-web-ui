@@ -189,7 +189,7 @@ export const CASES: Case[] = [
 		async build() {
 			await start('5497');
 			qr('https://example.com', [2.377, 3.119, 16.7, 16.7]);
-			qr('WIFI:T:WPA;S:Guest network;P:correct horse battery staple;;', [20.219, 8.613, 18.1, 18.1]);
+			qr('WIFI:T:WPA;S:Guest network;P:correct horse battery staple;;', [20.219, 8.613, 18.1, 18.1], { level: 'H' });
 		}
 	},
 	{

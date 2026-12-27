@@ -1,7 +1,7 @@
-import qrcode from 'qrcode-generator';
 import type { Bitmap } from '../printer/types';
 import { drawIcon, loadIcons } from './icons';
-import { PT_TO_MM, tableCells, tableEdges, type Design, type DesignElement, type ImageElement, type ShapeElement, type TableElement, type TextElement } from './model';
+import { PT_TO_MM, tableCells, tableEdges, type Design, type DesignElement, type ImageElement, type QrElement, type ShapeElement, type TableElement, type TextElement } from './model';
+import { makeQrCode } from './qr';
 
 const images = new Map<string, HTMLImageElement>();
 
@@ -186,10 +186,23 @@ function drawText(ctx: CanvasRenderingContext2D, el: TextElement, w: number, h: 
 	return drewTone;
 }
 
-function drawQr(ctx: CanvasRenderingContext2D, value: string, w: number, h: number, ink: string) {
-	const qr = qrcode(0, 'M');
-	qr.addData(value || ' ');
-	qr.make();
+function drawQr(ctx: CanvasRenderingContext2D, el: QrElement, w: number, h: number, ink: string) {
+	const qr = makeQrCode(el.value, el.level);
+	if (!qr) {
+		// Too much for a QR code: a crossed box shows that there is none.
+		const s = Math.min(w, h);
+		ctx.strokeStyle = ink;
+		ctx.lineWidth = s * 0.04;
+		ctx.translate((w - s) / 2, (h - s) / 2);
+		ctx.beginPath();
+		ctx.rect(s * 0.02, s * 0.02, s * 0.96, s * 0.96);
+		ctx.moveTo(0, 0);
+		ctx.lineTo(s, s);
+		ctx.moveTo(s, 0);
+		ctx.lineTo(0, s);
+		ctx.stroke();
+		return;
+	}
 	const n = qr.getModuleCount();
 	const t = ctx.getTransform();
 	const devScale = Math.hypot(t.a, t.b) || 1;
@@ -463,7 +476,7 @@ function drawElement(ctx: CanvasRenderingContext2D, el: DesignElement, scale: nu
 			break;
 		}
 		case 'qr':
-			drawQr(ctx, el.value, w, h, ink);
+			drawQr(ctx, el, w, h, ink);
 			break;
 		case 'table':
 			drawTable(ctx, el, w, h, scale, ink);

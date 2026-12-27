@@ -63,6 +63,7 @@ export const LOSSES: Loss[] = [
 	lose('shapes', 'shape', 'thickness', 0.6),
 	lose('shapes', 'shape', 'dashed'),
 	lose('QR codes', 'qr', 'value', 'https://example.org'),
+	lose('QR codes', 'qr', 'level'),
 	lose('images', 'image', 'dither'),
 	lose('images', 'image', 'colorAsBlack'),
 	lose('images', 'image', 'threshold', 128),

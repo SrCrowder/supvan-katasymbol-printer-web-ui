@@ -8,7 +8,7 @@
 
 Design and print labels on Katasymbol / Supvan label printers straight from the browser, over USB or Bluetooth.
 A web replacement for the KatasymbolEditor desktop app: add text, icons (all ~1,850 Lucide icons,
-searchable), QR codes, shapes, images and tables, edit the label in portrait or landscape, see
+searchable), QR codes (links, Wi-Fi networks and contacts), shapes, images and tables, edit the label in portrait or landscape, see
 exactly which dots will print, and print. Drag over the label (or Shift+click) to select several
 elements, then move, align or space them together; the magnet button sets what elements snap to. Designs can be saved as named templates in the browser
 (**Templates** in the header) and exported to / imported from `.json` files.

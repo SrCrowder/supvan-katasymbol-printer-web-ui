@@ -74,9 +74,14 @@ export interface ShapeElement extends Base {
 	dashed?: boolean;
 }
 
+/** QR error correction level, from least to most. */
+export type QrLevel = 'L' | 'M' | 'Q' | 'H';
+
 export interface QrElement extends Base {
 	type: 'qr';
 	value: string;
+	/** How much damage the code tolerates (default DEFAULT_QR_LEVEL). */
+	level?: QrLevel;
 }
 
 export interface ImageElement extends Base {
