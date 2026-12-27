@@ -8,6 +8,7 @@
 	import SnapMenu from './SnapMenu.svelte';
 	import { editor } from '../stores/editor.svelte';
 	import { arrange } from '../stores/arrange.svelte';
+	import { series } from '../stores/series.svelte';
 	import { printer } from '../stores/printer.svelte';
 	import { templates } from '../stores/templates.svelte';
 	import { bitmapToCanvas, prepareAssets, renderBitmap, renderDesign } from '../design/render';
@@ -61,7 +62,8 @@
 	// Render whenever the design, label, mode or zoom changes.
 	let token = 0;
 	$effect(() => {
-		const design = { elements: $state.snapshot(editor.elements) as DesignElement[] };
+		// With a series, the label of it that is showing.
+		const design = { elements: series.elements() };
 		const label = $state.snapshot(editor.view) as LabelSpec;
 		const turned = editor.turned;
 		const m = mode;

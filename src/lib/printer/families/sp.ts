@@ -14,7 +14,7 @@
  *   (0x12 on T50), BUF_FULL carries no length/speed, buffers are 16 KB with 84 bytes per column,
  *   each buffer is its own LZMA stream, and every command reply is parsed as a status report.
  */
-import { CommandChannel, sleep, vendorCommand } from '../channel';
+import { CommandChannel, encodeAll, sleep, vendorCommand } from '../channel';
 import { cropRowsCentered, fromBitmap, offset, packColumns, rotate, type Grid } from '../bitmap';
 import LZMA from '../lzma.js';
 import { padReport, type Transport } from '../transport';
@@ -446,7 +446,7 @@ export class SpDriver implements PrinterDriver {
 		const barcode = (i: number) => (Array.isArray(opts.hasBarcode) ? !!opts.hasBarcode[i] : !!opts.hasBarcode);
 		const encode = (i: number, printEnd: boolean) =>
 			encodeSpPage(pages[i], label, { dpi, printEnd, hasBarcode: barcode(i), offsetX: opts.offsetX, offsetY: opts.offsetY });
-		const encoded = pages.map((_, i) => encode(i, false));
+		const encoded = await encodeAll(pages, (_, i) => encode(i, false), signal, (n) => report('preparing', n));
 		// Collated like the official default ("逐份打印"): all pages, then the next copy.
 		const sequence: SpEncodedPage[] = [];
 		for (let c = 0; c < copies; c++) for (let i = 0; i < pages.length; i++) sequence.push(encoded[i]);

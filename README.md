@@ -22,6 +22,11 @@ Drag from the rulers along the editor's edges to add **guide lines**. Elements s
 to move freely), and they are never printed. Drag a guide off the label to remove it, or use the guides
 button in the toolbar to type exact positions, lock them or hide them. Templates keep their guides.
 
+Under **Series** you can print many labels from one design. **Numbers** counts (`Box {n}` prints Box 01,
+Box 02, …) and **List** takes cells pasted from a spreadsheet, one label per row, with `{Column name}`
+standing for each column. The placeholders work in texts, codes and table cells. Step through the labels
+before printing, and print them all or only some of them. Templates keep their series.
+
 Click **Connect printer** and pick the SUPVAN "USB Device". After the first time the app reconnects
 automatically. The printer's loaded label is detected (T50/T80 and G series) and the design follows it.
 

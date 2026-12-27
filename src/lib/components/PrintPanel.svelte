@@ -2,14 +2,16 @@
 	import { CircleAlert, CircleCheck, Download, Minus, Move, Octagon, Plug, Plus, Printer, SlidersHorizontal, TriangleAlert, X } from 'lucide-static';
 	import Icon from './Icon.svelte';
 	import LabelPicker from './LabelPicker.svelte';
+	import SeriesPanel from './SeriesPanel.svelte';
 	import ConnectHelp from './ConnectHelp.svelte';
 	import { editor } from '../stores/editor.svelte';
+	import { series } from '../stores/series.svelte';
 	import { printer } from '../stores/printer.svelte';
 	import { renderBitmap, bitmapToCanvas } from '../design/render';
 	import { familyOptions } from '../printer/options';
 	import { fromBitmap, rotate, toBitmap } from '../printer/bitmap';
 	import type { DesignElement } from '../design/model';
-	import type { LabelSpec } from '../printer/types';
+	import type { Bitmap, LabelSpec } from '../printer/types';
 
 	let rendering = $state(false);
 	let done = $state(false);
@@ -35,25 +37,34 @@
 		return cuts && !cuts.some((c) => c.value === editor.cutType) ? cuts[0].value : editor.cutType;
 	});
 
-	/** `bmp` is the design as edited, `printBmp` the same dots in the label's own frame. */
-	async function render() {
-		const label = $state.snapshot(editor.label) as LabelSpec;
-		const view = $state.snapshot(editor.view) as LabelSpec;
-		const turned = editor.turned;
+	/** Labels one press of Print makes. */
+	const total = $derived(series.printCount * editor.copies);
+
+	/** The label and orientation to draw for. */
+	const frame = () => ({ label: $state.snapshot(editor.label) as LabelSpec, view: $state.snapshot(editor.view) as LabelSpec, turned: editor.turned });
+
+	/** One label. `bmp` is the design as edited, `printBmp` the same dots in the label's own frame. */
+	async function render(elements: DesignElement[], { label, view, turned } = frame()) {
 		const size = printer.canvasSize(label);
-		const design = { elements: $state.snapshot(editor.elements) as DesignElement[] };
-		const bmp = await renderBitmap(design, view.lengthMm, view.widthMm, turned ? size.height : size.width, turned ? size.width : size.height, printer.dpmm);
+		const bmp = await renderBitmap({ elements }, view.lengthMm, view.widthMm, turned ? size.height : size.width, turned ? size.width : size.height, printer.dpmm);
 		// Edited in the other orientation: turn the dots back onto the label just before printing.
-		return { view, label, bmp, printBmp: turned ? toBitmap(rotate(fromBitmap(bmp), 90)) : bmp };
+		return { view, bmp, printBmp: turned ? toBitmap(rotate(fromBitmap(bmp), 90)) : bmp };
 	}
 
 	async function print() {
 		done = false;
 		rendering = true;
 		try {
-			const { label, printBmp } = await render();
+			// Taken before drawing starts, so edits made meanwhile don't end up on half of the labels.
+			const at = frame();
+			const pages: Bitmap[] = [];
+			for (const elements of series.printElements()) {
+				pages.push((await render(elements, at)).printBmp);
+				// Let the page breathe between the labels of a long series.
+				if (pages.length % 10 === 0) await new Promise((r) => setTimeout(r));
+			}
 			rendering = false;
-			await printer.print([printBmp], label, {
+			await printer.print(pages, at.label, {
 				density: opts.density ? density : 4,
 				copies: editor.copies,
 				cutType: opts.cutTypes ? cutType : undefined,
@@ -71,12 +82,12 @@
 	}
 
 	async function downloadPng() {
-		const { view, bmp } = await render();
+		const { view, bmp } = await render(series.elements());
 		const c = document.createElement('canvas');
 		bitmapToCanvas(bmp, c, [0, 0, 0]);
 		const a = document.createElement('a');
 		a.href = c.toDataURL('image/png');
-		a.download = `label-${view.lengthMm}x${view.widthMm}mm.png`;
+		a.download = `label-${view.lengthMm}x${view.widthMm}mm${series.on && series.count ? `-${series.index + 1}` : ''}.png`;
 		a.click();
 	}
 
@@ -98,6 +109,8 @@
 	<h3 class="section-title">Label</h3>
 	<LabelPicker />
 </section>
+
+<SeriesPanel />
 
 <section class="block">
 	<h3 class="section-title">Print</h3>
@@ -121,7 +134,7 @@
 		</label>
 	{/if}
 	<div class="field">
-		<span>Copies</span>
+		<span>{series.on ? 'Copies of the series' : 'Copies'}</span>
 		<div class="copies">
 			<button class="btn sm icon" onclick={() => (editor.copies = Math.max(1, editor.copies - 1))} disabled={editor.copies <= 1} aria-label="Fewer copies"><Icon svg={Minus} size={14} /></button>
 			<input class="input" type="number" min="1" max="999" bind:value={editor.copies} onchange={() => (editor.copies = Math.max(1, Math.min(999, Math.round(editor.copies || 1))))} aria-label="Copies" />
@@ -191,9 +204,9 @@
 	{/if}
 
 	{#if printer.connected}
-		<button class="btn primary big" onclick={print} disabled={printer.state === 'printing' || rendering || errors.length > 0}>
+		<button class="btn primary big" onclick={print} disabled={printer.state === 'printing' || rendering || errors.length > 0 || !total}>
 			<Icon svg={Printer} size={18} />
-			{editor.copies > 1 ? `Print ${editor.copies} labels` : 'Print label'}
+			{total === 1 ? 'Print label' : `Print ${total} labels`}
 		</button>
 	{:else}
 		<button
