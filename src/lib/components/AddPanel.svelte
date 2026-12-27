@@ -4,6 +4,7 @@
 	import IconPicker from './IconPicker.svelte';
 	import { editor } from '../stores/editor.svelte';
 	import { makeIcon, makeImage, makeQr, makeShape, makeTable, makeText, placeFree, type DesignElement } from '../design/model';
+	import { tr } from '../i18n/index.svelte';
 
 	let picker = $state<IconPicker>();
 	let fileInput: HTMLInputElement;
@@ -58,31 +59,31 @@
 
 <aside class="panel">
 	<section>
-		<h3 class="section-title">Add</h3>
+		<h3 class="section-title">{tr('Add')}</h3>
 		<div class="adds">
-			<button class="add" onclick={() => addFree(makeText(W, H), true)}>
-				<Icon svg={Type} size={18} /><span>Text</span>
+			<button class="add" onclick={() => addFree(makeText(W, H, tr('Label text')), true)}>
+				<Icon svg={Type} size={18} /><span>{tr('Text')}</span>
 			</button>
 			<button class="add" onclick={() => editor.add(makeShape(W, H, 'rect'))}>
-				<Icon svg={Square} size={18} /><span>Box</span>
+				<Icon svg={Square} size={18} /><span>{tr('Box')}</span>
 			</button>
 			<button class="add" onclick={() => editor.add(makeShape(W, H, 'ellipse'))}>
-				<Icon svg={Circle} size={18} /><span>Ellipse</span>
+				<Icon svg={Circle} size={18} /><span>{tr('Ellipse')}</span>
 			</button>
 			<button class="add" onclick={() => addFree(makeShape(W, H, 'line'))}>
-				<Icon svg={Minus} size={18} /><span>Line</span>
+				<Icon svg={Minus} size={18} /><span>{tr('Line')}</span>
 			</button>
 			<button class="add" onclick={() => addFree({ ...makeShape(W, H, 'line'), dashed: true })}>
-				<Icon svg={Ellipsis} size={18} /><span>Dashed line</span>
+				<Icon svg={Ellipsis} size={18} /><span>{tr('Dashed line')}</span>
 			</button>
 			<button class="add" onclick={() => addFree(makeQr(W, H), true)}>
-				<Icon svg={QrCode} size={18} /><span>QR code</span>
+				<Icon svg={QrCode} size={18} /><span>{tr('QR code')}</span>
 			</button>
 			<button class="add" onclick={() => fileInput.click()}>
-				<Icon svg={Image} size={18} /><span>Image</span>
+				<Icon svg={Image} size={18} /><span>{tr('Image')}</span>
 			</button>
 			<button class="add" onclick={() => addFree(makeTable(W, H))}>
-				<Icon svg={Table} size={18} /><span>Table</span>
+				<Icon svg={Table} size={18} /><span>{tr('Table')}</span>
 			</button>
 		</div>
 		<input type="file" accept="image/*" bind:this={fileInput} onchange={onFile} hidden />
@@ -90,13 +91,13 @@
 
 	<section class="icons">
 		<div class="icons-head">
-			<h3 class="section-title">Icons</h3>
+			<h3 class="section-title">{tr('Icons')}</h3>
 			{#if replacing}
-				<button class="btn sm ghost" onclick={() => (editor.iconReplaceTarget = null)}>Cancel replace</button>
+				<button class="btn sm ghost" onclick={() => (editor.iconReplaceTarget = null)}>{tr('Cancel replace')}</button>
 			{/if}
 		</div>
 		<IconPicker bind:this={picker} onpick={pickIcon} {replacing} />
-		<a class="credit" href="https://lucide.dev" target="_blank" rel="noreferrer">Icons by Lucide</a>
+		<a class="credit" href="https://lucide.dev" target="_blank" rel="noreferrer">{tr('Icons by Lucide')}</a>
 	</section>
 </aside>
 

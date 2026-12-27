@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { editor } from '../stores/editor.svelte';
 	import { guideDrag } from '../stores/guides.svelte';
+	import { tr } from '../i18n/index.svelte';
 
 	/** The user's guide lines over the label. Only on screen: the printed bitmap has just the elements. */
 	let { paper, scale }: { paper: HTMLElement; scale: number } = $props();
@@ -36,9 +37,9 @@
 		onpointermove={(e) => guideDrag.move(e, paper, scale)}
 		onpointerup={(e) => guideDrag.end(e)}
 		onpointercancel={(e) => guideDrag.end(e)}
-		title="Guide at {mm(l.pos)}, not printed. Drag it off the label to remove it"
+		title={tr('Guide at {pos}, not printed. Drag it off the label to remove it', { pos: mm(l.pos) })}
 	>
-		{#if l.dragging}<span class="pos">{l.leaving ? 'Remove' : mm(l.pos)}</span>{/if}
+		{#if l.dragging}<span class="pos">{l.leaving ? tr('Remove') : mm(l.pos)}</span>{/if}
 	</div>
 {/each}
 

@@ -5,6 +5,7 @@
 	} from 'lucide-static';
 	import Icon from './Icon.svelte';
 	import IconPicker from './IconPicker.svelte';
+	import LanguageSelect from './LanguageSelect.svelte';
 	import LabelPicker from './LabelPicker.svelte';
 	import ConnectHelp from './ConnectHelp.svelte';
 	import { printer } from '../stores/printer.svelte';
@@ -18,6 +19,7 @@
 	import { familyOptions } from '../printer/options';
 	import { FONTS, type DesignElement } from '../design/model';
 	import type { LabelSpec } from '../printer/types';
+	import { tr, trText } from '../i18n/index.svelte';
 
 	let canvas: HTMLCanvasElement;
 	let previewWidth = $state(320);
@@ -166,14 +168,14 @@
 		else printer.connect();
 	}
 
-	const phase: Record<string, string> = {
+	const phase = {
 		preparing: 'Preparing…',
 		checking: 'Checking printer…',
 		sending: 'Sending…',
 		printing: 'Printing…',
 		finishing: 'Finishing…',
 		done: 'Done'
-	};
+	} as const;
 </script>
 
 <svelte:window bind:innerHeight={viewH} />
@@ -182,9 +184,12 @@
 	<header bind:offsetHeight={headerH}>
 		<div class="brand">
 			<div class="logo"><Icon svg={Tag} size={16} /></div>
-			<b>Quick label</b>
+			<b>{tr('Quick label')}</b>
 		</div>
-		<button class="btn sm ghost" onclick={() => mode.choose('studio')}><Icon svg={LayoutDashboard} size={15} /> Full studio</button>
+		<div class="row">
+			<LanguageSelect compact />
+			<button class="btn sm ghost" onclick={() => mode.choose('studio')}><Icon svg={LayoutDashboard} size={15} /> {tr('Full studio')}</button>
+		</div>
 	</header>
 
 	<main>
@@ -195,15 +200,15 @@
 					<span class="pill ok"><span class="dot"></span> {printer.model.name}</span>
 					<div class="row">
 						{#if printer.status?.charging}
-							<span class="pill"><Icon svg={BatteryCharging} size={13} /> Charging</span>
+							<span class="pill"><Icon svg={BatteryCharging} size={13} /> {tr('Charging')}</span>
 						{:else if printer.status?.batteryLevel !== undefined}
 							<span class="pill">{Math.round((printer.status.batteryLevel / 4) * 100)}%</span>
 						{/if}
-						<button class="btn sm icon ghost" onclick={() => printer.disconnect()} aria-label="Disconnect"><Icon svg={Unplug} size={15} /></button>
+						<button class="btn sm icon ghost" onclick={() => printer.disconnect()} aria-label={tr('Disconnect')}><Icon svg={Unplug} size={15} /></button>
 					</div>
 				</div>
 			{:else if printer.state === 'connecting'}
-				<div class="connecting">Connecting…</div>
+				<div class="connecting">{tr('Connecting…')}</div>
 			{:else if printer.supported || printer.bluetoothSupported}
 				<div class="connect-buttons">
 					{#if printer.supported && printer.bluetoothSupported}
@@ -211,7 +216,7 @@
 						<button class="btn big" onclick={() => printer.connect()}><Icon svg={Usb} size={18} /> USB</button>
 					{:else}
 						<button class="btn primary big wide" onclick={connect}>
-							<Icon svg={printer.bluetoothSupported ? Bluetooth : Plug} size={18} /> Connect printer
+							<Icon svg={printer.bluetoothSupported ? Bluetooth : Plug} size={18} /> {tr('Connect printer')}
 						</button>
 					{/if}
 				</div>
@@ -221,8 +226,8 @@
 			{#if printer.error && !printer.connected}
 				<div class="note err">
 					<Icon svg={CircleAlert} size={15} />
-					<span>{printer.error}</span>
-					<button class="btn sm icon ghost" onclick={() => printer.setError(null)} aria-label="Dismiss"><Icon svg={X} size={14} /></button>
+					<span>{trText(printer.error)}</span>
+					<button class="btn sm icon ghost" onclick={() => printer.setError(null)} aria-label={tr('Dismiss')}><Icon svg={X} size={14} /></button>
 				</div>
 			{/if}
 			<div class="label-line"><LabelPicker touch bind:auto={quick.autoLength} {autoMm} /></div>
@@ -233,38 +238,38 @@
 		<section class="preview" class:stuck style:top="{headerH}px" bind:clientWidth={previewWidth}>
 			<div class="paper" class:rounded={shape === 'rounded'} class:round={shape === 'round'}>
 				<canvas bind:this={canvas}></canvas>
-				{#if !hasContent}<div class="empty">Your label appears here</div>{/if}
+				{#if !hasContent}<div class="empty">{tr('Your label appears here')}</div>{/if}
 			</div>
 			<div class="caption">
-				{labelTitle(label)}{quick.grid > 1 ? ` · ${quick.grid}×${quick.grid} grid` : ''}{rotated ? ' · printed turned to fit the label' : ''}
+				{trText(labelTitle(label))}{quick.grid > 1 ? ` · ${tr('{size} grid', { size: `${quick.grid}×${quick.grid}` })}` : ''}{rotated ? ` · ${tr('printed turned to fit the label')}` : ''}
 			</div>
 		</section>
 
 		<!-- 1. Text, optionally split into a grid of small labels to cut apart -->
 		<section class="card">
 			<label class="field">
-				<span>{quick.grid > 1 ? 'Labels · one per line' : 'Text'}</span>
+				<span>{quick.grid > 1 ? tr('Labels · one per line') : tr('Text')}</span>
 				<textarea
 					class="input"
 					rows={quick.grid > 1 ? 4 : 2}
 					bind:value={quick.text}
-					placeholder={quick.grid > 1 ? 'Salt\nPepper\nCumin' : 'What should the label say?'}
+					placeholder={quick.grid > 1 ? tr('Salt\nPepper\nCumin') : tr('What should the label say?')}
 				></textarea>
 			</label>
 			<div class="field">
-				<span class="label-sm">Grid · a sheet of small labels to cut apart</span>
+				<span class="label-sm">{tr('Grid · a sheet of small labels to cut apart')}</span>
 				<div class="segmented">
 					{#each GRID_SIZES as n (n)}
-						<button class:on={quick.grid === n} aria-pressed={quick.grid === n} onclick={() => (quick.grid = n)}>{n === 1 ? 'Off' : `${n}×${n}`}</button>
+						<button class:on={quick.grid === n} aria-pressed={quick.grid === n} onclick={() => (quick.grid = n)}>{n === 1 ? tr('Off') : `${n}×${n}`}</button>
 					{/each}
 				</div>
 			</div>
 			{#if quick.grid > 1}
 				<span class="label-sm grid-hint" class:over={lineCount > cells}>
 					{#if lineCount > cells}
-						{lineCount} lines, but a {quick.grid}×{quick.grid} grid holds {cells}. The rest won't print.
+						{tr("{lines} lines, but a {grid} grid holds {cells}. The rest won't print.", { lines: lineCount, grid: `${quick.grid}×${quick.grid}`, cells })}
 					{:else}
-						{lineCount} of {cells} cells · a blank line leaves a cell empty
+						{tr('{lines} of {cells} cells · a blank line leaves a cell empty', { lines: lineCount, cells })}
 					{/if}
 				</span>
 			{/if}
@@ -273,19 +278,19 @@
 		<!-- 2. Icon -->
 		<section class="card">
 			<div class="row between">
-				<span class="label-sm">Icon ({iconPlacement === 'before' ? 'before' : 'above'} the text)</span>
+				<span class="label-sm">{iconPlacement === 'before' ? tr('Icon (before the text)') : tr('Icon (above the text)')}</span>
 				{#if quick.icon}
-					<button class="btn sm ghost" onclick={() => (quick.icon = null)}><Icon svg={X} size={13} /> Remove</button>
+					<button class="btn sm ghost" onclick={() => (quick.icon = null)}><Icon svg={X} size={13} /> {tr('Remove')}</button>
 				{/if}
 			</div>
 			{#if quick.icon}
 				<button class="chosen" onclick={() => (showIcons = !showIcons)}>
 					<span class="chosen-icon">{@html iconsReady ? iconSvg(quick.icon, 26, 2) : ''}</span>
 					<span class="chosen-name">{quick.icon}</span>
-					<span class="change">{showIcons ? 'Done' : 'Change'}</span>
+					<span class="change">{showIcons ? tr('Done') : tr('Change')}</span>
 				</button>
 			{:else if !showIcons}
-				<button class="btn wide" onclick={() => (showIcons = true)}>Add an icon</button>
+				<button class="btn wide" onclick={() => (showIcons = true)}>{tr('Add an icon')}</button>
 			{/if}
 			{#if showIcons}
 				<div class="picker">
@@ -301,7 +306,7 @@
 
 		<!-- 3. Font -->
 		<section class="card">
-			<span class="label-sm">Font</span>
+			<span class="label-sm">{tr('Font')}</span>
 			<div class="fonts">
 				{#each FONTS as f (f.family)}
 					<button class="font" class:on={quick.font === f.family} style:font-family={`"${f.family}"`} onclick={() => (quick.font = f.family)}>
@@ -314,20 +319,20 @@
 		<!-- 4 + 5. Orientation and frame -->
 		<section class="card options">
 			<div class="field">
-				<span class="label-sm">Direction</span>
+				<span class="label-sm">{tr('Direction')}</span>
 				<div class="segmented">
 					<button class:on={quick.orientation === 'horizontal'} onclick={() => (quick.orientation = 'horizontal')}>
-						<Icon svg={RectangleHorizontal} size={16} /> Horizontal
+						<Icon svg={RectangleHorizontal} size={16} /> {tr('Horizontal')}
 					</button>
 					<button class:on={quick.orientation === 'vertical'} onclick={() => (quick.orientation = 'vertical')}>
-						<Icon svg={RectangleVertical} size={16} /> Vertical
+						<Icon svg={RectangleVertical} size={16} /> {tr('Vertical')}
 					</button>
 				</div>
 			</div>
 			<label class="toggle">
 				<input type="checkbox" bind:checked={quick.frame} />
 				<span class="switch" aria-hidden="true"></span>
-				<Icon svg={Square} size={16} /> Frame
+				<Icon svg={Square} size={16} /> {tr('Frame')}
 			</label>
 		</section>
 
@@ -335,37 +340,37 @@
 			<!-- Advanced: corrections applied only when printing -->
 			<section class="card">
 				<button class="advanced-head" onclick={() => (showAdvanced = !showAdvanced)} aria-expanded={showAdvanced}>
-					<span class="label-sm"><Icon svg={SlidersHorizontal} size={14} /> Advanced{printer.flipOrientation ? ' · orientation flipped' : ''}</span>
+					<span class="label-sm"><Icon svg={SlidersHorizontal} size={14} /> {tr('Advanced')}{printer.flipOrientation ? ` · ${tr('orientation flipped')}` : ''}</span>
 					<span class="chevron" class:open={showAdvanced}><Icon svg={ChevronDown} size={16} /></span>
 				</button>
 				{#if showAdvanced}
 					<label class="toggle">
 						<input type="checkbox" checked={printer.flipOrientation} onchange={(e) => printer.setFlipOrientation(e.currentTarget.checked)} />
 						<span class="switch" aria-hidden="true"></span>
-						<Icon svg={RotateCw} size={16} /> Flip orientation (Experimental)
+						<Icon svg={RotateCw} size={16} /> {tr('Flip orientation (Experimental)')}
 					</label>
-					<p class="hint">A workaround for T50M Pro printers that print labels in the wrong orientation: turns the label 90° on the print head when printing. The preview stays as it is.</p>
+					<p class="hint">{tr('A workaround for T50M Pro printers that print labels in the wrong orientation: turns the label 90° on the print head when printing. The preview stays as it is.')}</p>
 				{/if}
 			</section>
 		{/if}
 
 		<button class="btn ghost sm studio-link" onclick={openInStudio} disabled={!hasContent}>
-			<Icon svg={PencilRuler} size={14} /> Fine-tune this label in Full studio
+			<Icon svg={PencilRuler} size={14} /> {tr('Fine-tune this label in Full studio')}
 		</button>
 	</main>
 
 	<!-- 7. Print -->
 	<footer>
-		{#each errors as msg (msg)}<div class="note err"><Icon svg={CircleAlert} size={15} /> {msg}</div>{/each}
-		{#each warnings as msg (msg)}<div class="note warn"><Icon svg={TriangleAlert} size={15} /> {msg}</div>{/each}
-		{#if printer.error && printer.connected}<div class="note err"><Icon svg={CircleAlert} size={15} /> {printer.error}</div>{/if}
+		{#each errors as msg (msg)}<div class="note err"><Icon svg={CircleAlert} size={15} /> {trText(msg)}</div>{/each}
+		{#each warnings as msg (msg)}<div class="note warn"><Icon svg={TriangleAlert} size={15} /> {trText(msg)}</div>{/each}
+		{#if printer.error && printer.connected}<div class="note err"><Icon svg={CircleAlert} size={15} /> {trText(printer.error)}</div>{/if}
 		{#if printer.state === 'printing'}
 			<button class="btn big print" onclick={() => printer.cancel()}>
 				<span class="spinner"></span>
-				{phase[printer.progress?.phase ?? 'preparing']} <span class="cancel">Cancel</span>
+				{tr(phase[printer.progress?.phase ?? 'preparing'])} <span class="cancel">{tr('Cancel')}</span>
 			</button>
 		{:else if printed}
-			<div class="btn big print done"><Icon svg={CircleCheck} size={18} /> Printed</div>
+			<div class="btn big print done"><Icon svg={CircleCheck} size={18} /> {tr('Printed')}</div>
 		{:else}
 			<button
 				class="btn primary big print"
@@ -373,7 +378,7 @@
 				disabled={(printer.connected && (!hasContent || rendering || errors.length > 0)) || (!printer.connected && !printer.supported && !printer.bluetoothSupported)}
 			>
 				<Icon svg={printer.connected ? Printer : Plug} size={18} />
-				{printer.connected ? 'Print label' : 'Connect printer to print'}
+				{printer.connected ? tr('Print label') : tr('Connect printer to print')}
 			</button>
 		{/if}
 	</footer>

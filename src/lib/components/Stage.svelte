@@ -15,6 +15,7 @@
 	import { boundsOf, isHollow, marqueeHits, snapSpan, type Box } from '../design/arrange';
 	import { cellAt, contentSize, tableEdges, type DesignElement, type TableElement } from '../design/model';
 	import type { LabelSpec } from '../printer/types';
+	import { tr } from '../i18n/index.svelte';
 
 	type Mode = 'dots' | 'smooth';
 	const MODE_KEY = 'katasymbol-web:stage-mode';
@@ -525,7 +526,7 @@
 						ondblclick={() => el.type === 'text' && el.id === editor.selectedId && editor.focusRequest++}
 						role="button"
 						tabindex="-1"
-						aria-label="{el.type} element"
+						aria-label={tr('{type} element', { type: tr(el.type) })}
 					>
 						{#if el.type === 'shape' && seeThrough(el)}
 							{@const inner = Math.max(8, el.thickness * scale)}
@@ -557,10 +558,10 @@
 										<div class="cell-sel" style:left="{cell.x * scale}px" style:top="{cell.y * scale}px" style:width="{cell.w * scale}px" style:height="{cell.h * scale}px"></div>
 									{/if}
 									{#each xs.slice(1, -1) as x, i (i)}
-										<span class="divider col" style:left="{x * scale}px" onpointerdown={(e) => startDivider(e, el, 'col', i + 1)} title="Drag to resize columns"></span>
+										<span class="divider col" style:left="{x * scale}px" onpointerdown={(e) => startDivider(e, el, 'col', i + 1)} title={tr('Drag to resize columns')}></span>
 									{/each}
 									{#each ys.slice(1, -1) as y, i (i)}
-										<span class="divider row" style:top="{y * scale}px" onpointerdown={(e) => startDivider(e, el, 'row', i + 1)} title="Drag to resize rows"></span>
+										<span class="divider row" style:top="{y * scale}px" onpointerdown={(e) => startDivider(e, el, 'row', i + 1)} title={tr('Drag to resize rows')}></span>
 									{/each}
 								</div>
 							{/if}
@@ -584,41 +585,41 @@
 	{/if}
 
 	{#if !editor.elements.length}
-		<div class="empty-hint">Add text or pick an icon on the left to start your label</div>
+		<div class="empty-hint">{tr('Add text or pick an icon on the left to start your label')}</div>
 	{/if}
 
 	<div class="toolbar">
 		<div class="row">
-			<button class="btn sm icon ghost" onclick={() => editor.undo()} disabled={!editor.canUndo} title="Undo (⌘Z)"><Icon svg={Undo2} size={15} /></button>
-			<button class="btn sm icon ghost" onclick={() => editor.redo()} disabled={!editor.canRedo} title="Redo (⇧⌘Z)"><Icon svg={Redo2} size={15} /></button>
+			<button class="btn sm icon ghost" onclick={() => editor.undo()} disabled={!editor.canUndo} title={tr('Undo (⌘Z)')}><Icon svg={Undo2} size={15} /></button>
+			<button class="btn sm icon ghost" onclick={() => editor.redo()} disabled={!editor.canRedo} title={tr('Redo (⇧⌘Z)')}><Icon svg={Redo2} size={15} /></button>
 			<SnapMenu />
 		</div>
 		<!-- How the label is shown: orientation and preview mode, as one control in the middle. -->
 		<div class="view">
 			<div class="segmented orient">
-				<button class:on={editor.orientation === 'portrait'} onclick={() => editor.setOrientation('portrait')} title="Edit the label upright (portrait)" aria-label="Portrait">
+				<button class:on={editor.orientation === 'portrait'} onclick={() => editor.setOrientation('portrait')} title={tr('Edit the label upright (portrait)')} aria-label={tr('Portrait')}>
 					<Icon svg={RectangleVertical} size={15} />
 				</button>
-				<button class:on={editor.orientation === 'landscape'} onclick={() => editor.setOrientation('landscape')} title="Edit the label sideways (landscape)" aria-label="Landscape">
+				<button class:on={editor.orientation === 'landscape'} onclick={() => editor.setOrientation('landscape')} title={tr('Edit the label sideways (landscape)')} aria-label={tr('Landscape')}>
 					<Icon svg={RectangleHorizontal} size={15} />
 				</button>
 			</div>
 			<span class="sep"></span>
 			<div class="segmented mode">
-				<button class:on={mode === 'dots'} onclick={() => setMode('dots')} title="Exactly the dots the printer will print">
-					<Icon svg={Grid3x3} size={14} /> Print dots
+				<button class:on={mode === 'dots'} onclick={() => setMode('dots')} title={tr('Exactly the dots the printer will print')}>
+					<Icon svg={Grid3x3} size={14} /> {tr('Print dots')}
 				</button>
-				<button class:on={mode === 'smooth'} onclick={() => setMode('smooth')} title="Smooth preview">
-					<Icon svg={Sparkles} size={14} /> Smooth
+				<button class:on={mode === 'smooth'} onclick={() => setMode('smooth')} title={tr('Smooth preview')}>
+					<Icon svg={Sparkles} size={14} /> {tr('Smooth')}
 				</button>
 			</div>
 		</div>
 		<div class="row">
 			<GuidesMenu />
-			<button class="btn sm icon ghost zoom-out" onclick={() => zoomBy(1 / 1.25)} title="Zoom out"><Icon svg={Minus} size={15} /></button>
-			<button class="btn sm ghost zoom" onclick={() => (zoom = 'fit')} title="Fit to screen">{pct}%</button>
-			<button class="btn sm icon ghost zoom-in" onclick={() => zoomBy(1.25)} title="Zoom in"><Icon svg={Plus} size={15} /></button>
-			<button class="btn sm icon ghost" class:active={zoom === 'fit'} class:fitted={zoom === 'fit'} onclick={() => (zoom = 'fit')} title="Fit"><Icon svg={Maximize} size={14} /></button>
+			<button class="btn sm icon ghost zoom-out" onclick={() => zoomBy(1 / 1.25)} title={tr('Zoom out')}><Icon svg={Minus} size={15} /></button>
+			<button class="btn sm ghost zoom" onclick={() => (zoom = 'fit')} title={tr('Fit to screen')}>{pct}%</button>
+			<button class="btn sm icon ghost zoom-in" onclick={() => zoomBy(1.25)} title={tr('Zoom in')}><Icon svg={Plus} size={15} /></button>
+			<button class="btn sm icon ghost" class:active={zoom === 'fit'} class:fitted={zoom === 'fit'} onclick={() => (zoom = 'fit')} title={tr('Fit')}><Icon svg={Maximize} size={14} /></button>
 		</div>
 	</div>
 </div>

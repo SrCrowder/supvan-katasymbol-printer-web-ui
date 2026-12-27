@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
 	import { iconSvg, loadIcons, searchIcons, iconNames } from '../design/icons';
+	import { i18n, tr } from '../i18n/index.svelte';
 
 	let { onpick, replacing = null }: { onpick: (name: string) => void; replacing?: string | null } = $props();
 
@@ -35,24 +36,24 @@
 		<input
 			bind:this={input}
 			bind:value={query}
-			placeholder={ready ? `Search ${iconNames().length.toLocaleString()} icons…` : 'Loading icons…'}
-			aria-label="Search icons"
+			placeholder={ready ? tr('Search {n} icons…', { n: iconNames().length.toLocaleString(i18n.locale) }) : tr('Loading icons…')}
+			aria-label={tr('Search icons')}
 			onkeydown={(e) => {
 				if (e.key === 'Enter' && results[0]) onpick(results[0]);
 				if (e.key === 'Escape') query = '';
 			}}
 		/>
 		{#if query}
-			<button class="clear" onclick={() => (query = '')} aria-label="Clear search"><Icon svg={X} size={14} /></button>
+			<button class="clear" onclick={() => (query = '')} aria-label={tr('Clear search')}><Icon svg={X} size={14} /></button>
 		{/if}
 	</div>
 	<div class="meta">
 		{#if replacing}
-			Click an icon to replace <b>{replacing}</b>
+			{tr('Click an icon to replace')} <b>{replacing}</b>
 		{:else if query.trim()}
-			{total} match{total === 1 ? '' : 'es'} · Enter adds the first
+			{total === 1 ? tr('1 match') : tr('{n} matches', { n: total })} · {tr('Enter adds the first')}
 		{:else}
-			Popular icons · type to search by name or tag
+			{tr('Popular icons · type to search by name or tag')}
 		{/if}
 	</div>
 	<div class="grid">
@@ -61,11 +62,11 @@
 				{@html iconSvg(name, 22, 1.75)}
 			</button>
 		{:else}
-			{#if ready}<div class="empty">No icons match “{query}”.</div>{/if}
+			{#if ready}<div class="empty">{tr('No icons match “{query}”.', { query })}</div>{/if}
 		{/each}
 	</div>
 	{#if query.trim() && total > results.length}
-		<button class="btn sm ghost more" onclick={() => (limit += 96)}>Show more ({total - results.length} left)</button>
+		<button class="btn sm ghost more" onclick={() => (limit += 96)}>{tr('Show more ({n} left)', { n: total - results.length })}</button>
 	{/if}
 </div>
 
