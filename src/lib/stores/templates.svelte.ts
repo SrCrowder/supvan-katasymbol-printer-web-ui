@@ -58,6 +58,8 @@ function isElement(el: unknown): el is DesignElement {
 			return (el.shape === 'rect' || el.shape === 'ellipse' || el.shape === 'line') && isNum(el.thickness) && isBool(el.fill) && isNum(el.radius) && opt(el.dashed, isBool);
 		case 'qr':
 			return isStr(el.value);
+		case 'barcode':
+			return (el.format === 'ean13' || el.format === 'code128') && isStr(el.value) && isBool(el.showText);
 		case 'image':
 			return isStr(el.src) && isNum(el.threshold) && isBool(el.dither) && opt(el.colorAsBlack, isBool);
 		case 'table':

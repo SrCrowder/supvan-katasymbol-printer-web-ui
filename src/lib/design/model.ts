@@ -83,6 +83,14 @@ export interface QrElement extends Base {
 	value: string;
 }
 
+export interface BarcodeElement extends Base {
+	type: 'barcode';
+	format: 'ean13' | 'code128';
+	value: string;
+	/** Write the content under the bars. */
+	showText: boolean;
+}
+
 export interface ImageElement extends Base {
 	type: 'image';
 	src: string;
@@ -120,7 +128,7 @@ export interface TableElement extends Base {
 	valign: 'top' | 'middle' | 'bottom';
 }
 
-export type DesignElement = TextElement | IconElement | ShapeElement | QrElement | ImageElement | TableElement;
+export type DesignElement = TextElement | IconElement | ShapeElement | QrElement | BarcodeElement | ImageElement | TableElement;
 
 export interface Design {
 	elements: DesignElement[];
@@ -354,7 +362,8 @@ const overlap = (a: Base, b: Base) =>
 
 /**
  * Move a new element to the spot inside the label's safe area that overlaps existing
- * elements the least (shrinking it if the label is crowded), preferring the center.
+ * elements the least (shrinking it if the label is crowded), preferring the center. Barcodes are
+ * never shrunk: thinner bars can't be read.
  */
 export function placeFree<T extends DesignElement>(
 	el: T,
@@ -363,7 +372,7 @@ export function placeFree<T extends DesignElement>(
 ): T {
 	if (!existing.length) return el;
 	let best = { cost: Infinity, x: el.x, y: el.y, s: 1 };
-	for (const s of [1, 0.75, 0.55]) {
+	for (const s of el.type === 'barcode' ? [1] : [1, 0.75, 0.55]) {
 		const w = el.w * s;
 		const h = el.h * s;
 		if (w > area.w || h > area.h) continue;

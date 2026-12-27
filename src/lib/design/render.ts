@@ -1,7 +1,8 @@
 import qrcode from 'qrcode-generator';
 import type { Bitmap } from '../printer/types';
+import { encodeBarcode, isEanGuard, moduleDots } from './barcode';
 import { drawIcon, loadIcons } from './icons';
-import { PT_TO_MM, tableCells, tableEdges, type Design, type DesignElement, type ImageElement, type ShapeElement, type TableElement, type TextElement } from './model';
+import { PT_TO_MM, tableCells, tableEdges, type BarcodeElement, type Design, type DesignElement, type ImageElement, type ShapeElement, type TableElement, type TextElement } from './model';
 
 const images = new Map<string, HTMLImageElement>();
 
@@ -24,12 +25,15 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 const fontSpec = (el: Pick<TextElement, 'font' | 'bold'> & { italic?: boolean }, px: number) =>
 	`${el.italic ? 'italic ' : ''}${el.bold ? 700 : 400} ${px}px "${el.font}", system-ui, sans-serif`;
 
+const BARCODE_FONT = { font: 'Inter', bold: true };
+
 /** Make sure fonts, icons and images used by the design are ready for synchronous drawing. */
 export async function prepareAssets(design: Design): Promise<void> {
 	const jobs: Promise<unknown>[] = [];
 	for (const el of design.elements) {
 		if (el.type === 'text') jobs.push(document.fonts.load(fontSpec(el, 20), el.text || 'A'));
 		else if (el.type === 'table') jobs.push(document.fonts.load(fontSpec(el, 20), el.cells.flat().map((c) => c.text).join('') || 'A'));
+		else if (el.type === 'barcode' && el.showText) jobs.push(document.fonts.load(fontSpec(BARCODE_FONT, 20), el.value || '0'));
 		else if (el.type === 'icon') jobs.push(loadIcons());
 		else if (el.type === 'image') jobs.push(loadImage(el.src).catch(() => {}));
 	}
@@ -206,6 +210,64 @@ function drawQr(ctx: CanvasRenderingContext2D, value: string, w: number, h: numb
 	ctx.fillStyle = ink;
 	for (let r = 0; r < n; r++)
 		for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(xs[c], ys[r], xs[c + 1] - xs[c], ys[r + 1] - ys[r]);
+}
+
+/**
+ * Bars are a whole number of printed dots wide (`dpmm` dots per mm), centred in the box with the blank
+ * space readers need on both sides. Content that can't be encoded, or doesn't fit, shows as a
+ * crossed-out box instead of as a barcode that can't be read.
+ */
+function drawBarcode(ctx: CanvasRenderingContext2D, el: BarcodeElement, w: number, h: number, scale: number, ink: string, dpmm: number) {
+	const code = encodeBarcode(el.format, el.value);
+	const dots = typeof code === 'string' ? 0 : moduleDots(w / scale, code, dpmm);
+	ctx.fillStyle = ink;
+	if (typeof code === 'string' || !dots) {
+		const t = Math.max(1, Math.min(0.3 * scale, w / 2, h / 2));
+		ctx.strokeStyle = ink;
+		ctx.lineWidth = t;
+		ctx.strokeRect(t / 2, t / 2, w - t, h - t);
+		ctx.beginPath();
+		ctx.moveTo(0, 0);
+		ctx.lineTo(w, h);
+		ctx.moveTo(w, 0);
+		ctx.lineTo(0, h);
+		ctx.stroke();
+		return;
+	}
+	const { modules, quiet, text } = code;
+	const mod = (dots / dpmm) * scale;
+	const barsW = modules.length * mod;
+	const grid = pixelGrid(ctx);
+	// The start is snapped first, so that every bar is off by the same rounding.
+	const left = grid.x((w - barsW - (quiet[0] + quiet[1]) * mod) / 2 + quiet[0] * mod);
+	const ean = el.format === 'ean13';
+	let barsH = h;
+	let guardH = h;
+	if (el.showText) {
+		let px = Math.min(h * 0.3, ean ? mod * 10.5 : 3.2 * scale);
+		ctx.font = fontSpec(BARCODE_FONT, px);
+		const wide = ctx.measureText(text).width;
+		if (!ean && wide > barsW) ctx.font = fontSpec(BARCODE_FONT, (px *= barsW / wide));
+		ctx.textBaseline = 'alphabetic';
+		const ink = ctx.measureText(ean ? '0' : text);
+		const baseline = h - Math.max(0, ink.actualBoundingBoxDescent);
+		const gap = Math.max(px * 0.15, 1 / scale);
+		barsH = baseline - ink.actualBoundingBoxAscent - gap;
+		guardH = barsH + (h - barsH) / 2;
+		const put = (s: string, centre: number) => ctx.fillText(s, centre - ctx.measureText(s).width / 2, baseline);
+		if (ean) {
+			// The first digit goes in the blank space before the bars, the others under their own bars.
+			put(text[0], left - 6 * mod);
+			for (let i = 1; i <= 12; i++) put(text[i], left + ((i <= 6 ? 3 : 8) + (i - 0.5) * 7) * mod);
+		} else put(text, left + barsW / 2);
+	}
+	for (let i = 0; i < modules.length; ) {
+		const from = i;
+		while (i < modules.length && modules[i] === modules[from]) i++;
+		if (!modules[from]) continue;
+		const x = grid.x(left + from * mod);
+		ctx.fillRect(x, grid.y(0), grid.x(left + i * mod) - x, grid.y(ean && isEanGuard(from) ? guardH : barsH) - grid.y(0));
+	}
 }
 
 /**
@@ -400,7 +462,7 @@ function outlineLength(shape: ShapeElement['shape'], w: number, h: number, radiu
 	return 2 * (w + h) - (8 - 2 * Math.PI) * r;
 }
 
-function drawElement(ctx: CanvasRenderingContext2D, el: DesignElement, scale: number, tone?: CanvasRenderingContext2D): boolean {
+function drawElement(ctx: CanvasRenderingContext2D, el: DesignElement, scale: number, dpmm: number, tone?: CanvasRenderingContext2D): boolean {
 	const quarter = el.rotation === 90 || el.rotation === 270;
 	const w = (quarter ? el.h : el.w) * scale;
 	const h = (quarter ? el.w : el.h) * scale;
@@ -465,6 +527,9 @@ function drawElement(ctx: CanvasRenderingContext2D, el: DesignElement, scale: nu
 		case 'qr':
 			drawQr(ctx, el.value, w, h, ink);
 			break;
+		case 'barcode':
+			drawBarcode(ctx, el, w, h, scale, ink, dpmm);
+			break;
 		case 'table':
 			drawTable(ctx, el, w, h, scale, ink);
 			break;
@@ -489,12 +554,15 @@ function drawElement(ctx: CanvasRenderingContext2D, el: DesignElement, scale: nu
 	return drewTone;
 }
 
-/** Draw the design with `scale` canvas units per mm onto a white background. */
-export function renderDesign(ctx: CanvasRenderingContext2D, design: Design, widthMm: number, heightMm: number, scale: number) {
+/**
+ * Draw the design with `scale` canvas units per mm onto a white background, as a printer with `dpmm`
+ * dots per mm would lay it out.
+ */
+export function renderDesign(ctx: CanvasRenderingContext2D, design: Design, widthMm: number, heightMm: number, scale: number, dpmm: number) {
 	ctx.save();
 	ctx.fillStyle = '#fff';
 	ctx.fillRect(0, 0, widthMm * scale, heightMm * scale);
-	for (const el of design.elements) drawElement(ctx, el, scale);
+	for (const el of design.elements) drawElement(ctx, el, scale, dpmm);
 	ctx.restore();
 }
 
@@ -594,7 +662,7 @@ function layer(width: number, height: number) {
 
 /**
  * Render to a printer bitmap of exactly `width` x `height` dots. Elements are composited one at a
- * time in stacking order: line art (text, icons, shapes, QR) is thresholded like the official app,
+ * time in stacking order: line art (text, icons, shapes, QR, barcodes) is thresholded like the official app,
  * emoji are dithered so their shading survives, images carry their own threshold/dither setting.
  */
 export async function renderBitmap(design: Design, _widthMm: number, _heightMm: number, width: number, height: number, dpmm: number): Promise<Bitmap> {
@@ -607,7 +675,7 @@ export async function renderBitmap(design: Design, _widthMm: number, _heightMm: 
 		if (!r) continue;
 		line.clearRect(0, 0, width, height);
 		tone.clearRect(0, 0, width, height);
-		const hasTone = drawElement(line, el, dpmm, tone);
+		const hasTone = drawElement(line, el, dpmm, dpmm, tone);
 		composite(bits, width, line.getImageData(r.x, r.y, r.w, r.h), r);
 		if (hasTone && el.type === 'text') {
 			composite(bits, width, tone.getImageData(r.x, r.y, r.w, r.h), r, {

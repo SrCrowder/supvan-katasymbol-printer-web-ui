@@ -82,7 +82,7 @@
 				const dpr = Math.min(3, window.devicePixelRatio || 1);
 				canvas.width = Math.round(label.lengthMm * s * dpr);
 				canvas.height = Math.round(label.widthMm * s * dpr);
-				renderDesign(canvas.getContext('2d')!, design, label.lengthMm, label.widthMm, s * dpr);
+				renderDesign(canvas.getContext('2d')!, design, label.lengthMm, label.widthMm, s * dpr, dpmm);
 			}
 		});
 	});
