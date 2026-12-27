@@ -184,6 +184,31 @@ export const esMessages: Record<string, string> = {
 	"Safari can't connect to printers, so install the free Bluefy browser.": 'Safari no puede conectarse a impresoras, así que instala el navegador gratuito Bluefy.',
 	'Open this page in Bluefy, turn on Bluetooth and switch the printer on.': 'Abre esta página en Bluefy, activa el Bluetooth y enciende la impresora.',
 
+	// ---- QR codes (QrFields.svelte, design/qr.ts) ----
+	'First name': 'Nombre',
+	'Last name': 'Apellidos',
+	Company: 'Empresa',
+	Phone: 'Teléfono',
+	Email: 'Correo',
+	Website: 'Web',
+	'Low · 7%': 'Baja · 7 %',
+	'Medium · 15%': 'Media · 15 %',
+	'High · 25%': 'Alta · 25 %',
+	'Very high · 30%': 'Muy alta · 30 %',
+
+	// ---- Barcodes (Inspector.svelte, design/barcode.ts) ----
+	'{message} The label has no room for a larger one this way: turn the barcode.': '{message} En la etiqueta no cabe uno más ancho en este sentido: gira el código.',
+	'{message} The label has no room for a larger one: shorten the content or use a larger label.':
+		'{message} En la etiqueta no cabe uno más ancho: acorta el contenido o usa una etiqueta más grande.',
+	'The bars are too thin for most readers.': 'Las barras son demasiado finas para la mayoría de los lectores.',
+	'The barcode is too wide for its box.': 'El código no cabe en su recuadro.',
+	'EAN-13 only holds digits. Use Code 128 for letters.': 'EAN-13 solo admite números. Usa Code 128 para letras.',
+	'EAN-13 needs 12 or 13 digits, this has {n}.': 'EAN-13 necesita 12 o 13 cifras y aquí hay {n}.',
+	"The last digit doesn't match the rest: it should be {digit}.": 'La última cifra no cuadra con las demás: debería ser {digit}.',
+	'Type what the barcode should hold.': 'Escribe lo que debe contener el código de barras.',
+	"Code 128 can't hold line breaks or tabs.": 'Code 128 no admite saltos de línea ni tabuladores.',
+	"Code 128 can't hold “{char}”: only plain letters, digits and symbols.": 'Code 128 no admite «{char}»: solo letras sin tilde, números y símbolos.',
+
 	// ---- Templates (stores/templates.svelte.ts) ----
 	'Browser storage is full (large images take the most room). Export templates to files and delete some here.':
 		'El almacenamiento del navegador está lleno (lo que más ocupa son las imágenes grandes). Exporta plantillas a archivos y borra algunas de aquí.',

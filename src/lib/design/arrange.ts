@@ -19,6 +19,16 @@ export function boundsOf(items: Box[]): Box {
 	return { x, y, w: Math.max(...items.map((b) => b.x + b.w)) - x, h: Math.max(...items.map((b) => b.y + b.h)) - y };
 }
 
+/** Split into what moves as one: the elements of a group together, every other element by itself. */
+export function unitsOf(els: DesignElement[]): DesignElement[][] {
+	const units = new Map<string, DesignElement[]>();
+	for (const el of els) {
+		const key = el.group ? `group ${el.group}` : el.id;
+		units.set(key, [...(units.get(key) ?? []), el]);
+	}
+	return [...units.values()];
+}
+
 /** Where `b` goes when its `edge` lines up with the same edge of `frame`. */
 export function alignedTo(b: Box, frame: Box, edge: AlignEdge): { x: number; y: number } {
 	switch (edge) {

@@ -1,5 +1,5 @@
 import { newId, parseGuides, type DesignElement, type ElementGeometry, type Guides } from '../design/model';
-import { alignedTo, boundsOf, distributed, type AlignEdge, type Axis, type Box } from '../design/arrange';
+import { alignedTo, boundsOf, distributed, unitsOf, type AlignEdge, type Axis, type Box } from '../design/arrange';
 import type { Family, LabelSpec } from '../printer/types';
 import { arrange, type AlignTo } from './arrange.svelte';
 import { printer } from './printer.svelte';
@@ -162,13 +162,83 @@ class EditorStore {
 		return this.elements.filter((e) => this.selectedIds.includes(e.id));
 	}
 
-	/** Add an element to the selection, or take it out. */
-	toggleSelected(id: string) {
-		this.selectedIds = this.selectedIds.includes(id) ? this.selectedIds.filter((x) => x !== id) : [...this.selectedIds, id];
+	/** The selected elements that aren't locked: the ones that can be moved or deleted. */
+	get movable(): DesignElement[] {
+		return this.selection.filter((e) => !e.locked);
 	}
 
+	/** `ids` and everything grouped with them. */
+	withGroups(ids: string[]): string[] {
+		const groups = new Set(this.elements.flatMap((e) => (e.group && ids.includes(e.id) ? [e.group] : [])));
+		return this.elements.filter((e) => ids.includes(e.id) || (e.group && groups.has(e.group))).map((e) => e.id);
+	}
+
+	/** Add an element (with its group) to the selection, or take it out. */
+	toggleSelected(id: string) {
+		const ids = this.withGroups([id]);
+		const rest = this.selectedIds.filter((x) => !ids.includes(x));
+		this.selectedIds = this.selectedIds.includes(id) ? rest : [...rest, ...ids];
+	}
+
+	/** Select everything that isn't locked. */
 	selectAll() {
-		this.selectedIds = this.elements.map((e) => e.id);
+		this.selectedIds = this.elements.filter((e) => !e.locked).map((e) => e.id);
+	}
+
+	/** Lock or unlock elements. A group is locked as a whole, so that it can't come apart. */
+	setLocked(ids: string[], on: boolean) {
+		const all = this.withGroups(ids);
+		const els = this.elements.filter((e) => all.includes(e.id) && !!e.locked !== on);
+		if (!els.length) return;
+		this.checkpoint();
+		for (const el of els) {
+			if (on) el.locked = true;
+			else delete el.locked;
+		}
+		this.persist();
+	}
+
+	/** Everything selected is locked. */
+	get selectionLocked(): boolean {
+		return this.selection.length > 0 && !this.movable.length;
+	}
+
+	/** Lock the selection, or unlock it when all of it is locked. */
+	toggleLock() {
+		this.setLocked(this.selectedIds, !this.selectionLocked);
+	}
+
+	/** Several elements that aren't one group already. A locked one would hold back the rest of a group. */
+	get canGroup(): boolean {
+		return this.selection.every((e) => !e.locked) && unitsOf(this.selection).length > 1;
+	}
+
+	get canUngroup(): boolean {
+		return this.selection.some((e) => e.group);
+	}
+
+	/** Make the selection one group. Groups in it become part of the new one. */
+	group() {
+		if (!this.canGroup) return;
+		this.checkpoint();
+		const id = newId();
+		for (const el of this.selection) el.group = id;
+		this.dropLoneGroups();
+		this.persist();
+	}
+
+	/** Break up the groups in the selection. */
+	ungroup() {
+		if (!this.canUngroup) return;
+		this.checkpoint();
+		const ids = this.withGroups(this.selectedIds);
+		for (const el of this.elements) if (ids.includes(el.id)) delete el.group;
+		this.persist();
+	}
+
+	/** A group that is down to one element is no longer a group. */
+	private dropLoneGroups() {
+		for (const unit of unitsOf(this.elements)) if (unit.length === 1) delete unit[0].group;
 	}
 
 	/** Orientation the label is edited in. */
@@ -339,20 +409,38 @@ class EditorStore {
 		this.persist();
 	}
 
-	remove(ids = this.selectedIds) {
+	/** Delete the selected elements, except the locked ones. */
+	remove() {
+		const ids = this.movable.map((e) => e.id);
 		if (!ids.length) return;
 		this.checkpoint();
 		this.elements = this.elements.filter((e) => !ids.includes(e.id));
+		this.dropLoneGroups();
 		this.selectedIds = this.selectedIds.filter((id) => !ids.includes(id));
 		this.persist();
 	}
 
-	/** Copies of `els` with fresh ids, nudged down-right together but kept on the label. */
+	/**
+	 * Copies of `els` with fresh ids, nudged down-right together but kept on the label. Copies of a
+	 * group are a group of their own, and copies of locked elements can be moved.
+	 */
 	private offsetCopies(els: DesignElement[]): DesignElement[] {
 		const box = boundsOf(els);
 		const dx = Math.min(2, this.view.lengthMm - box.w - box.x);
 		const dy = Math.min(2, this.view.widthMm - box.h - box.y);
-		return els.map((el) => ({ ...clone(el), id: newId(), x: el.x + dx, y: el.y + dy }));
+		return unitsOf(els)
+			.flatMap((unit) => {
+				const group = unit.length > 1 ? newId() : undefined;
+				return unit.map((el) => {
+					const copy = { ...clone(el), id: newId(), x: el.x + dx, y: el.y + dy };
+					delete copy.locked;
+					if (group) copy.group = group;
+					else delete copy.group;
+					return { copy, z: els.indexOf(el) };
+				});
+			})
+			.sort((a, b) => a.z - b.z)
+			.map(({ copy }) => copy);
 	}
 
 	duplicate() {
@@ -373,7 +461,7 @@ class EditorStore {
 
 	/** Move the selected elements together. */
 	nudge(dx: number, dy: number) {
-		const els = this.selection;
+		const els = this.movable;
 		if (!els.length) return;
 		this.checkpoint();
 		for (const el of els) {
@@ -385,38 +473,56 @@ class EditorStore {
 
 	/** What the current selection is aligned to. */
 	get alignTo(): AlignTo {
-		return this.selectedIds.length > 1 ? arrange.settings.alignTo : arrange.settings.alignOneTo;
+		return this.alignsMany ? arrange.settings.alignTo : arrange.settings.alignOneTo;
 	}
 
-	private get alignFrame(): Box {
+	/** More than one thing is selected to align; a group counts as one. */
+	get alignsMany(): boolean {
+		return unitsOf(this.selection).length > 1;
+	}
+
+	/** What `align` lines up with; `els` are the elements that make up the selection's bounds. */
+	private alignFrame(els: DesignElement[]): Box {
 		const { lengthMm: w, widthMm: h, padding: p } = this.view;
-		if (this.alignTo === 'selection') return boundsOf(this.selection);
+		if (this.alignTo === 'selection') return boundsOf(els);
 		if (this.alignTo === 'label') return { x: 0, y: 0, w, h };
 		return { x: p.left, y: p.top, w: w - p.left - p.right, h: h - p.top - p.bottom };
 	}
 
-	/** Line up each selected element with an edge or the centre of the frame they are aligned to. */
+	/** Move the elements of a unit (see `unitsOf`) together, so that its bounds start at `to`. */
+	private moveUnit(unit: DesignElement[], to: { x?: number; y?: number }) {
+		const box = boundsOf(unit);
+		for (const el of unit) {
+			el.x += (to.x ?? box.x) - box.x;
+			el.y += (to.y ?? box.y) - box.y;
+		}
+	}
+
+	/**
+	 * Line up each selected element or group with an edge or the centre of the frame they are
+	 * aligned to. Locked elements stay put, but the others can be aligned to them.
+	 */
 	align(edge: AlignEdge) {
-		const els = this.selection;
-		if (!els.length) return;
-		const frame = this.alignFrame;
+		const units = unitsOf(this.movable);
+		if (!units.length) return;
+		const frame = this.alignFrame(this.selection);
 		this.checkpoint();
-		for (const el of els) Object.assign(el, alignedTo(el, frame, edge));
+		for (const unit of units) this.moveUnit(unit, alignedTo(boundsOf(unit), frame, edge));
 		this.persist();
 	}
 
 	/** Between themselves the outer two stay put, so it takes a third to have something to space. */
 	get canDistribute(): boolean {
-		return this.selectedIds.length >= (this.alignTo === 'selection' ? 3 : 2);
+		return unitsOf(this.movable).length >= (this.alignTo === 'selection' ? 3 : 2);
 	}
 
-	/** Leave equal gaps between the selected elements along an axis. */
+	/** Leave equal gaps between the selected elements and groups along an axis. */
 	distribute(axis: Axis) {
 		if (!this.canDistribute) return;
-		const els = this.selection;
-		const at = distributed(els, this.alignFrame, axis);
+		const units = unitsOf(this.movable);
+		const at = distributed(units.map(boundsOf), this.alignFrame(this.movable), axis);
 		this.checkpoint();
-		els.forEach((el, i) => (el[axis] = at[i]));
+		units.forEach((unit, i) => this.moveUnit(unit, { [axis]: at[i] }));
 		this.persist();
 	}
 

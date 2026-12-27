@@ -44,6 +44,7 @@ function isElement(el: unknown): el is DesignElement {
 	if (!isObj(el) || !isStr(el.id) || !el.id) return false;
 	if (![el.x, el.y, el.w, el.h].every(isNum) || (el.w as number) < 0 || (el.h as number) < 0) return false;
 	if (![0, 90, 180, 270].includes(el.rotation as number) || !opt(el.invert, isBool)) return false;
+	if (!opt(el.locked, isBool) || !opt(el.group, isStr)) return false;
 	switch (el.type) {
 		case 'text':
 			return (
@@ -56,7 +57,9 @@ function isElement(el: unknown): el is DesignElement {
 		case 'shape':
 			return (el.shape === 'rect' || el.shape === 'ellipse' || el.shape === 'line') && isNum(el.thickness) && isBool(el.fill) && isNum(el.radius) && opt(el.dashed, isBool);
 		case 'qr':
-			return isStr(el.value);
+			return isStr(el.value) && opt(el.level, (v) => v === 'L' || v === 'M' || v === 'Q' || v === 'H');
+		case 'barcode':
+			return (el.format === 'ean13' || el.format === 'code128') && isStr(el.value) && isBool(el.showText);
 		case 'image':
 			return isStr(el.src) && isNum(el.threshold) && isBool(el.dither) && opt(el.colorAsBlack, isBool);
 		case 'table':

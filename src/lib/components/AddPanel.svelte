@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { Circle, Ellipsis, Image, Minus, QrCode, Square, Table, Type } from 'lucide-static';
+	import { Barcode, Circle, Ellipsis, Image, Minus, QrCode, Square, Table, Type } from 'lucide-static';
 	import Icon from './Icon.svelte';
 	import IconPicker from './IconPicker.svelte';
 	import { editor } from '../stores/editor.svelte';
+	import { printer } from '../stores/printer.svelte';
+	import { makeBarcode } from '../design/barcode';
 	import { makeIcon, makeImage, makeQr, makeShape, makeTable, makeText, placeFree, type DesignElement } from '../design/model';
 	import { tr } from '../i18n/index.svelte';
 
@@ -78,6 +80,9 @@
 			</button>
 			<button class="add" onclick={() => addFree(makeQr(W, H), true)}>
 				<Icon svg={QrCode} size={18} /><span>{tr('QR code')}</span>
+			</button>
+			<button class="add" onclick={() => addFree(makeBarcode(W, H, printer.dpmm), true)}>
+				<Icon svg={Barcode} size={18} /><span>{tr('Barcode')}</span>
 			</button>
 			<button class="add" onclick={() => fileInput.click()}>
 				<Icon svg={Image} size={18} /><span>{tr('Image')}</span>

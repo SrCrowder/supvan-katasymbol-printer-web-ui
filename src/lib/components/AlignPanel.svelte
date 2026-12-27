@@ -9,7 +9,7 @@
 	import type { AlignEdge } from '../design/arrange';
 	import { tr, trText } from '../i18n/index.svelte';
 
-	const many = $derived(editor.selectedIds.length > 1);
+	const many = $derived(editor.alignsMany);
 	const to = $derived(editor.alignTo);
 
 	const EDGES: { edge: AlignEdge; icon: string; title: string }[][] = [

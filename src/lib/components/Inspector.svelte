@@ -1,22 +1,26 @@
 <script lang="ts">
 	import {
 		AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-		ArrowDownToLine, ArrowUpToLine, Bold, Contrast, Copy, Ellipsis, Italic, RotateCw, Trash2, Underline, Replace, Circle,
-		Image, Minus, QrCode, Square, SquareDashed, CircleDashed, Type, Shapes, Table, TableCellsMerge, TableCellsSplit, ArrowRight, ArrowDown
+		ArrowDownToLine, ArrowUpToLine, Barcode, Bold, Contrast, Copy, Ellipsis, Italic, RotateCw, Trash2, Underline, Replace, Circle,
+		Image, Minus, QrCode, Square, SquareDashed, CircleDashed, Type, Shapes, Table, TableCellsMerge, TableCellsSplit, ArrowRight, ArrowDown,
+		Group, Lock, LockOpen, Ungroup
 	} from 'lucide-static';
 	import AlignPanel from './AlignPanel.svelte';
 	import Icon from './Icon.svelte';
+	import QrFields from './QrFields.svelte';
 	import { editor } from '../stores/editor.svelte';
+	import { printer } from '../stores/printer.svelte';
 	import {
 		FONTS, cellAt, contentSize, mergeCells, resizeTableGrid, splitCell, tableCells, tableEdges,
-		type DesignElement, type ShapeElement, type TableCell, type TableElement, type TextElement
+		type BarcodeElement, type DesignElement, type ShapeElement, type TableCell, type TableElement, type TextElement
 	} from '../design/model';
+	import { SAMPLES, encodeBarcode, isReadable, moduleDots, widened } from '../design/barcode';
 	import { iconSvg } from '../design/icons';
 	import { DEFAULT_EMOJI_GAMMA } from '../design/render';
 	import { tr, trText } from '../i18n/index.svelte';
 
 	const el = $derived(editor.selected);
-	let textArea = $state<HTMLTextAreaElement>();
+	let textArea = $state<HTMLTextAreaElement | HTMLInputElement>();
 	/** Only a new request focuses; the field remounting on selection (e.g. a paste) must not. */
 	let handledFocus = editor.focusRequest;
 
@@ -27,6 +31,13 @@
 			textArea.select();
 		}
 	});
+
+	/** Groups by number, in the order the layers list shows them. */
+	const groupNumbers = $derived.by(() => {
+		const ids = new Set([...editor.elements].reverse().flatMap((e) => (e.group ? [e.group] : [])));
+		return new Map([...ids].map((id, i) => [id, i + 1]));
+	});
+	const oneGroup = $derived(editor.selectedIds.length > 1 && !editor.alignsMany);
 
 	const round = (v: number) => Math.round(v * 10) / 10;
 
@@ -144,7 +155,43 @@
 		set({ rotation: ((el.rotation + 90) % 360) as DesignElement['rotation'], w: el.h, h: el.w, x: cx - el.h / 2, y: cy - el.w / 2 });
 	}
 
-	const typeIcon: Record<DesignElement['type'], string> = { text: Type, icon: Shapes, shape: Square, qr: QrCode, image: Image, table: Table };
+	// ---- Barcodes ----
+	/** Filled in per label when printing a series, so there is nothing to check yet. */
+	const hasPlaceholder = (value: string) => /\{[^{}]+\}/.test(value);
+
+	/** What is wrong with the barcode, if anything, and the change that makes it wide enough. */
+	const barcode = $derived.by(() => {
+		if (el?.type !== 'barcode' || hasPlaceholder(el.value)) return null;
+		const code = encodeBarcode(el.format, el.value);
+		if (typeof code === 'string') return { problem: code, fix: null };
+		const width = contentSize(el).w;
+		if (isReadable(code, width, printer.dpmm)) return null;
+		const fix = widened(el, code, editor.view.lengthMm, editor.view.widthMm, printer.dpmm);
+		const problem = moduleDots(width, code, printer.dpmm) ? 'The bars are too thin for most readers.' : 'The barcode is too wide for its box.';
+		if (fix) return { problem, fix };
+		const turned = { ...el, rotation: el.rotation === 90 || el.rotation === 270 ? 0 : 90 } as BarcodeElement;
+		const turnable = widened(turned, code, editor.view.lengthMm, editor.view.widthMm, printer.dpmm);
+		return { problem: `${problem} The label has no room for a larger one${turnable ? ' this way: turn the barcode.' : ': shorten the content or use a larger label.'}`, fix };
+	});
+
+	/** Change a barcode's content. One that could be read grows with it, so that it still can. */
+	function setBarcode(b: BarcodeElement, patch: Partial<BarcodeElement>, record = true) {
+		const { dpmm } = printer;
+		const before = encodeBarcode(b.format, b.value);
+		const next = { ...($state.snapshot(b) as BarcodeElement), ...patch };
+		const after = encodeBarcode(next.format, next.value);
+		const width = contentSize(b).w;
+		const outgrown = typeof after !== 'string' && !isReadable(after, width, dpmm) && (typeof before === 'string' || isReadable(before, width, dpmm));
+		const grow = outgrown ? widened(next, after, editor.view.lengthMm, editor.view.widthMm, dpmm) : null;
+		editor.update(b.id, { ...patch, ...grow }, record);
+	}
+
+	function setFormat(b: BarcodeElement, format: BarcodeElement['format']) {
+		if (format === b.format) return;
+		setBarcode(b, { format, ...(b.value === SAMPLES[b.format] ? { value: SAMPLES[format] } : {}) });
+	}
+
+	const typeIcon: Record<DesignElement['type'], string> = { text: Type, icon: Shapes, shape: Square, qr: QrCode, barcode: Barcode, image: Image, table: Table };
 	const isDashed = (e: ShapeElement) => !!e.dashed && (e.shape === 'line' || !e.fill);
 	const shapeIcon = (e: ShapeElement) =>
 		e.shape === 'ellipse' ? (isDashed(e) ? CircleDashed : Circle) : e.shape === 'line' ? (isDashed(e) ? Ellipsis : Minus) : isDashed(e) ? SquareDashed : Square;
@@ -157,32 +204,72 @@
 					? isDashed(e) ? tr(`dashed ${e.shape}`) : tr(e.shape)
 					: e.type === 'qr'
 						? tr('QR code')
-						: e.type === 'table'
+						: e.type === 'barcode'
+							? tr('Barcode {value}', { value: e.value })
+							: e.type === 'table'
 							? tr('Table {rows} × {cols}', { rows: e.rowHeights.length, cols: e.colWidths.length })
 							: tr('Image');
 </script>
 
+{#snippet lockButton()}
+	{@const on = editor.selectionLocked}
+	<button class="btn sm icon ghost" class:active={on} aria-pressed={on} title="{on ? tr('Unlock') : tr('Lock, so it can’t be moved or deleted')} (⇧⌘L)" aria-label={on ? tr('Unlock') : tr('Lock')} onclick={() => editor.toggleLock()}>
+		<Icon svg={on ? Lock : LockOpen} size={15} />
+	</button>
+{/snippet}
+
 <section class="inspector">
 	{#if editor.selectedIds.length > 1}
 		<div class="head">
-			<h3 class="section-title">{tr('{n} elements', { n: editor.selectedIds.length })}</h3>
+			<h3 class="section-title">{oneGroup ? tr('Group · {n} elements', { n: editor.selectedIds.length }) : tr('{n} elements', { n: editor.selectedIds.length })}</h3>
 			<div class="row tight">
+				{@render lockButton()}
 				<button class="btn sm icon ghost" title={tr('Duplicate (⌘D)')} onclick={() => editor.duplicate()}><Icon svg={Copy} size={15} /></button>
-				<button class="btn sm icon ghost danger" title={tr('Delete (⌫)')} onclick={() => editor.remove()}><Icon svg={Trash2} size={15} /></button>
+				<button class="btn sm icon ghost danger" title={tr('Delete (⌫)')} disabled={editor.selectionLocked} onclick={() => editor.remove()}><Icon svg={Trash2} size={15} /></button>
 			</div>
 		</div>
-		<AlignPanel />
+		<div class="row">
+			{#if !oneGroup}
+				<button class="btn sm" title={editor.canGroup ? tr('Keep these together (⌘G)') : tr('Unlock everything selected to group it')} disabled={!editor.canGroup} onclick={() => editor.group()}><Icon svg={Group} size={14} /> {tr('Group')}</button>
+			{/if}
+			{#if editor.canUngroup}
+				<button class="btn sm" title={tr('Ungroup (⇧⌘G)')} onclick={() => editor.ungroup()}><Icon svg={Ungroup} size={14} /> {tr('Ungroup')}</button>
+			{/if}
+		</div>
+		{#if editor.selectionLocked}
+			<p class="muted">{tr('Locked. Unlock to move or delete.')}</p>
+		{:else}
+			<AlignPanel />
+		{/if}
+		{#if oneGroup}
+			<p class="muted">{tr('Double-click an element on the label to edit it by itself.')}</p>
+		{/if}
 	{:else if !el}
 		<h3 class="section-title">{tr('Layers')}</h3>
 		{#if editor.elements.length}
 			<div class="layers">
 				<!-- Front layer first; numbered from the back, so adding an element doesn't renumber the others. -->
 				{#each [...editor.elements].reverse() as item, i (item.id)}
-					<button class="layer" onclick={() => (editor.selectedId = item.id)}>
-						<span class="num">{editor.elements.length - i}</span>
-						{#if item.type === 'icon'}{@html iconSvg(item.name, 16, 2)}{:else}<Icon svg={item.type === 'shape' ? shapeIcon(item) : typeIcon[item.type]} size={16} />{/if}
-						<span>{typeName(item)}</span>
-					</button>
+					<div class="layer-row">
+						<button class="layer" onclick={() => (editor.selectedId = item.id)}>
+							<span class="num">{editor.elements.length - i}</span>
+							{#if item.type === 'icon'}{@html iconSvg(item.name, 16, 2)}{:else}<Icon svg={item.type === 'shape' ? shapeIcon(item) : typeIcon[item.type]} size={16} />{/if}
+							<span>{typeName(item)}</span>
+						</button>
+						{#if item.group}
+							<button class="group-tag" onclick={() => (editor.selectedIds = editor.withGroups([item.id]))} title={tr('Select the whole group')}>{tr('Group {n}', { n: groupNumbers.get(item.group) ?? '' })}</button>
+						{/if}
+						<button
+							class="btn sm icon ghost lock"
+							class:locked={item.locked}
+							aria-pressed={!!item.locked}
+							title={item.group ? (item.locked ? tr('Unlock the group') : tr('Lock the group')) : item.locked ? tr('Unlock') : tr('Lock')}
+							aria-label="{item.locked ? tr('Unlock') : tr('Lock')}: {typeName(item)}"
+							onclick={() => editor.setLocked([item.id], !item.locked)}
+						>
+							<Icon svg={item.locked ? Lock : LockOpen} size={14} />
+						</button>
+					</div>
 				{/each}
 			</div>
 			<button class="btn sm ghost danger" onclick={() => editor.clear()}><Icon svg={Trash2} size={14} /> {tr('Clear label')}</button>
@@ -193,14 +280,20 @@
 		<div class="head">
 			<h3 class="section-title">{el.type === 'qr' ? tr('QR code') : tr(el.type)}</h3>
 			<div class="row tight">
-				<button class="btn sm icon ghost" title={tr('Rotate 90°')} onclick={rotate}><Icon svg={RotateCw} size={15} /></button>
+				<button class="btn sm icon ghost" title={tr('Rotate 90°')} disabled={el.locked} onclick={rotate}><Icon svg={RotateCw} size={15} /></button>
 				<button class="btn sm icon ghost" class:active={el.invert} title={tr('White on black')} onclick={() => set({ invert: !el.invert })}><Icon svg={Contrast} size={15} /></button>
 				<button class="btn sm icon ghost" title={tr('Bring to front')} onclick={() => editor.reorder(el.id, 'top')}><Icon svg={ArrowUpToLine} size={15} /></button>
 				<button class="btn sm icon ghost" title={tr('Send to back')} onclick={() => editor.reorder(el.id, 'bottom')}><Icon svg={ArrowDownToLine} size={15} /></button>
+				{@render lockButton()}
 				<button class="btn sm icon ghost" title={tr('Duplicate (⌘D)')} onclick={() => editor.duplicate()}><Icon svg={Copy} size={15} /></button>
-				<button class="btn sm icon ghost danger" title={tr('Delete (⌫)')} onclick={() => editor.remove()}><Icon svg={Trash2} size={15} /></button>
+				<button class="btn sm icon ghost danger" title={tr('Delete (⌫)')} disabled={el.locked} onclick={() => editor.remove()}><Icon svg={Trash2} size={15} /></button>
 			</div>
 		</div>
+		{#if el.group}
+			<div class="row">
+				<button class="btn sm" onclick={() => (editor.selectedIds = editor.withGroups([el.id]))}><Icon svg={Group} size={14} /> {tr('Select its group')}</button>
+			</div>
+		{/if}
 
 		{#if el.type === 'text'}
 			{@const t = el as TextElement}
@@ -297,10 +390,36 @@
 				<label class="check"><input type="checkbox" checked={!!el.dashed} onchange={(e) => set({ dashed: e.currentTarget.checked })} /> {tr('Dashed')}</label>
 			{/if}
 		{:else if el.type === 'qr'}
+			{#key el.id}<QrFields {el} bind:textArea />{/key}
+		{:else if el.type === 'barcode'}
+			{@const b = el as BarcodeElement}
+			<div class="segmented">
+				<button class:on={b.format === 'ean13'} onclick={() => setFormat(b, 'ean13')} title={tr('The barcode on shop products')}>EAN-13</button>
+				<button class:on={b.format === 'code128'} onclick={() => setFormat(b, 'code128')} title={tr('Letters and digits, for your own references')}>Code 128</button>
+			</div>
 			<label class="field">
-				<span>{tr('Content (URL or text)')}</span>
-				<textarea class="input" rows="2" bind:this={textArea} value={el.value} onfocus={() => editor.checkpoint()} oninput={(e) => live({ value: e.currentTarget.value })}></textarea>
+				<span>{b.format === 'ean13' ? tr('12 digits (the 13th is worked out) or all 13') : tr('Letters, digits and symbols')}</span>
+				<input
+					class="input"
+					type="text"
+					autocomplete="off"
+					spellcheck="false"
+					bind:this={textArea}
+					value={b.value}
+					onfocus={() => editor.checkpoint()}
+					oninput={(e) => setBarcode(b, { value: e.currentTarget.value }, false)}
+				/>
 			</label>
+			{#if barcode}
+				<p class="problem" role="status">{trText(barcode.problem)}</p>
+				{#if barcode.fix}
+					{@const fix = barcode.fix}
+					<button class="btn sm" onclick={() => set(fix)}>{tr('Make it wide enough')}</button>
+				{/if}
+			{:else if b.invert}
+				<p class="problem" role="status">{tr("Many readers can't read white bars on black.")}</p>
+			{/if}
+			<label class="check"><input type="checkbox" checked={b.showText} onchange={(e) => set({ showText: e.currentTarget.checked })} /> {tr('Show the content under the bars')}</label>
 		{:else if el.type === 'table'}
 			{@const t = el as TableElement}
 			<!-- Two levels: the selected cell first, then settings for the whole table. -->
@@ -338,7 +457,7 @@
 					</div>
 				</div>
 			{:else}
-				<p class="muted">{tr('Click a cell on the label to type in it. Drag the lines between cells to resize them.')}</p>
+				<p class="muted">{el.locked ? tr('Unlock the table to pick a cell on the label.') : tr('Click a cell on the label to type in it. Drag the lines between cells to resize them.')}</p>
 			{/if}
 			<div class="subhead">
 				<h4 class="section-title">{tr('Whole table')}</h4>
@@ -357,7 +476,7 @@
 				<span>{tr('Column widths (mm)')}</span>
 				<div class="sizes">
 					{#each sizesMm(t, 'col') as v, i (i)}
-						<input class="input" type="number" min="1" step="0.5" value={round(v)} onchange={(e) => setSizeMm(t, 'col', i, num(e))} aria-label={tr('Column {n} width', { n: i + 1 })} />
+						<input class="input" type="number" min="1" step="0.5" value={round(v)} disabled={t.locked} onchange={(e) => setSizeMm(t, 'col', i, num(e))} aria-label={tr('Column {n} width', { n: i + 1 })} />
 					{/each}
 				</div>
 			</div>
@@ -365,7 +484,7 @@
 				<span>{tr('Row heights (mm)')}</span>
 				<div class="sizes">
 					{#each sizesMm(t, 'row') as v, i (i)}
-						<input class="input" type="number" min="1" step="0.5" value={round(v)} onchange={(e) => setSizeMm(t, 'row', i, num(e))} aria-label={tr('Row {n} height', { n: i + 1 })} />
+						<input class="input" type="number" min="1" step="0.5" value={round(v)} disabled={t.locked} onchange={(e) => setSizeMm(t, 'row', i, num(e))} aria-label={tr('Row {n} height', { n: i + 1 })} />
 					{/each}
 				</div>
 			</div>
@@ -423,12 +542,16 @@
 		{/if}
 
 		<div class="geom">
-			<label class="field"><span>{tr('X (mm)')}</span><input class="input" type="number" step="0.5" value={round(el.x)} onchange={(e) => set({ x: num(e) })} /></label>
-			<label class="field"><span>{tr('Y (mm)')}</span><input class="input" type="number" step="0.5" value={round(el.y)} onchange={(e) => set({ y: num(e) })} /></label>
-			<label class="field"><span>{tr('Width')}</span><input class="input" type="number" min="1" step="0.5" value={round(el.w)} onchange={(e) => set({ w: Math.max(1, num(e)) })} /></label>
-			<label class="field"><span>{tr('Height')}</span><input class="input" type="number" min="1" step="0.5" value={round(el.h)} onchange={(e) => set({ h: Math.max(1, num(e)) })} /></label>
+			<label class="field"><span>{tr('X (mm)')}</span><input class="input" type="number" step="0.5" value={round(el.x)} disabled={el.locked} onchange={(e) => set({ x: num(e) })} /></label>
+			<label class="field"><span>{tr('Y (mm)')}</span><input class="input" type="number" step="0.5" value={round(el.y)} disabled={el.locked} onchange={(e) => set({ y: num(e) })} /></label>
+			<label class="field"><span>{tr('Width')}</span><input class="input" type="number" min="1" step="0.5" value={round(el.w)} disabled={el.locked} onchange={(e) => set({ w: Math.max(1, num(e)) })} /></label>
+			<label class="field"><span>{tr('Height')}</span><input class="input" type="number" min="1" step="0.5" value={round(el.h)} disabled={el.locked} onchange={(e) => set({ h: Math.max(1, num(e)) })} /></label>
 		</div>
-		<AlignPanel />
+		{#if el.locked}
+			<p class="muted">{tr('Locked. Unlock to move, resize or delete.')}</p>
+		{:else}
+			<AlignPanel />
+		{/if}
 	{/if}
 </section>
 
@@ -531,6 +654,11 @@
 		padding: 0 6px;
 	}
 
+	.geom .input:disabled,
+	.sizes .input:disabled {
+		opacity: 0.5;
+	}
+
 	input[type='range'] {
 		width: 100%;
 		accent-color: var(--accent);
@@ -567,7 +695,43 @@
 		overflow: auto;
 	}
 
+	.layer-row {
+		display: flex;
+		flex: none;
+		align-items: center;
+		border-radius: 7px;
+	}
+
+	.layer-row:hover {
+		background: var(--panel-2);
+	}
+
+	.group-tag {
+		flex: none;
+		padding: 1px 6px;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		background: transparent;
+		color: var(--muted);
+		font-size: 11px;
+	}
+
+	.group-tag:hover {
+		border-color: var(--line-strong);
+		color: var(--text);
+	}
+
+	.lock {
+		color: var(--faint);
+	}
+
+	.lock.locked {
+		color: var(--accent);
+	}
+
 	.layer {
+		flex: 1;
+		min-width: 0;
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -577,10 +741,6 @@
 		background: transparent;
 		text-align: left;
 		color: var(--text);
-	}
-
-	.layer:hover {
-		background: var(--panel-2);
 	}
 
 	.layer span {
@@ -599,6 +759,12 @@
 	}
 
 	.danger:hover:not(:disabled) {
+		color: var(--err);
+	}
+
+	.problem {
+		margin: 0;
+		font-size: 13px;
 		color: var(--err);
 	}
 

@@ -26,6 +26,10 @@ interface Base {
 	rotation: Rotation;
 	/** Print white-on-black inside the element box. */
 	invert?: boolean;
+	/** Stays where it is: it can't be moved, resized or deleted, and clicks on the label go through it. */
+	locked?: boolean;
+	/** Elements with the same group are selected and moved together. */
+	group?: string;
 	/**
 	 * Written when the label's orientation is switched: the element's geometry before the switch
 	 * (`back`) and after it (`at`), on a label shown as `view` (length x width in mm). While the
@@ -74,9 +78,22 @@ export interface ShapeElement extends Base {
 	dashed?: boolean;
 }
 
+/** QR error correction level, from least to most. */
+export type QrLevel = 'L' | 'M' | 'Q' | 'H';
+
 export interface QrElement extends Base {
 	type: 'qr';
 	value: string;
+	/** How much damage the code tolerates (default DEFAULT_QR_LEVEL). */
+	level?: QrLevel;
+}
+
+export interface BarcodeElement extends Base {
+	type: 'barcode';
+	format: 'ean13' | 'code128';
+	value: string;
+	/** Write the content under the bars. */
+	showText: boolean;
 }
 
 export interface ImageElement extends Base {
@@ -116,7 +133,7 @@ export interface TableElement extends Base {
 	valign: 'top' | 'middle' | 'bottom';
 }
 
-export type DesignElement = TextElement | IconElement | ShapeElement | QrElement | ImageElement | TableElement;
+export type DesignElement = TextElement | IconElement | ShapeElement | QrElement | BarcodeElement | ImageElement | TableElement;
 
 export interface Design {
 	elements: DesignElement[];
@@ -350,7 +367,8 @@ const overlap = (a: Base, b: Base) =>
 
 /**
  * Move a new element to the spot inside the label's safe area that overlaps existing
- * elements the least (shrinking it if the label is crowded), preferring the center.
+ * elements the least (shrinking it if the label is crowded), preferring the center. Barcodes are
+ * never shrunk: thinner bars can't be read.
  */
 export function placeFree<T extends DesignElement>(
 	el: T,
@@ -359,7 +377,7 @@ export function placeFree<T extends DesignElement>(
 ): T {
 	if (!existing.length) return el;
 	let best = { cost: Infinity, x: el.x, y: el.y, s: 1 };
-	for (const s of [1, 0.75, 0.55]) {
+	for (const s of el.type === 'barcode' ? [1] : [1, 0.75, 0.55]) {
 		const w = el.w * s;
 		const h = el.h * s;
 		if (w > area.w || h > area.h) continue;

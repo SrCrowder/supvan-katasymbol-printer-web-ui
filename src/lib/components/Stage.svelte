@@ -83,7 +83,7 @@
 				const dpr = Math.min(3, window.devicePixelRatio || 1);
 				canvas.width = Math.round(label.lengthMm * s * dpr);
 				canvas.height = Math.round(label.widthMm * s * dpr);
-				renderDesign(canvas.getContext('2d')!, design, label.lengthMm, label.widthMm, s * dpr);
+				renderDesign(canvas.getContext('2d')!, design, label.lengthMm, label.widthMm, s * dpr, dpmm);
 			}
 		});
 	});
@@ -137,7 +137,7 @@
 		const p = toLabel(e.clientX, e.clientY);
 		const box = { x: Math.min(m.x, p.x), y: Math.min(m.y, p.y), w: Math.abs(p.x - m.x), h: Math.abs(p.y - m.y) };
 		marquee = box;
-		editor.selectedIds = editor.elements.filter((el) => m.keep.includes(el.id) || marqueeHits(el, box)).map((el) => el.id);
+		editor.selectedIds = editor.withGroups(editor.elements.filter((el) => m.keep.includes(el.id) || (!el.locked && marqueeHits(el, box))).map((el) => el.id));
 	}
 
 	function endMarquee() {
@@ -253,9 +253,9 @@
 			editor.toggleSelected(el.id);
 			if (!editor.selectedIds.includes(el.id)) return;
 		} else if (!editor.selectedIds.includes(el.id)) {
-			editor.selectedId = el.id;
+			editor.selectedIds = editor.withGroups([el.id]);
 		}
-		const els = editor.selection;
+		const els = editor.movable;
 		drag = { id: el.id, kind, startX: e.clientX, startY: e.clientY, orig: boundsOf(els), starts: new Map(els.map((x) => [x.id, { x: x.x, y: x.y }])), moved: false };
 		try {
 			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -368,14 +368,24 @@
 		if (drag && !drag.moved && e?.type === 'pointerup') {
 			const el = editor.elements.find((x) => x.id === drag!.id);
 			if (!adds(e)) {
-				// A plain click on one of several selected elements selects just that one.
-				editor.selectedId = drag.id;
-				if (el?.type === 'table' && drag.kind === 'move') pickCell(el, e.clientX, e.clientY);
+				// A plain click on one of several selected elements selects just that one, with its group.
+				if (editor.selectedId !== drag.id) editor.selectedIds = editor.withGroups([drag.id]);
+				if (el?.type === 'table' && drag.kind === 'move' && editor.selectedId === el.id) pickCell(el, e.clientX, e.clientY);
 			}
 		}
 		if (drag?.moved) editor.persist();
 		drag = null;
 		guides = { v: [], h: [] };
+	}
+
+	/** Double-click picks one element out of its group, and starts editing a text. */
+	function onDoubleClick(e: MouseEvent, el: DesignElement) {
+		if (adds(e)) return;
+		if (editor.selectedId !== el.id) {
+			editor.selectedId = el.id;
+			if (el.type === 'table') pickCell(el, e.clientX, e.clientY);
+		}
+		if (el.type === 'text') editor.focusRequest++;
 	}
 
 	function onKey(e: KeyboardEvent) {
@@ -418,6 +428,13 @@
 		} else if (mod && e.key.toLowerCase() === 'd') {
 			e.preventDefault();
 			editor.duplicate();
+		} else if (mod && e.key.toLowerCase() === 'g') {
+			e.preventDefault();
+			if (e.shiftKey) editor.ungroup();
+			else editor.group();
+		} else if (mod && e.shiftKey && e.key.toLowerCase() === 'l') {
+			e.preventDefault();
+			editor.toggleLock();
 		} else if (e.key === 'Escape') {
 			editor.selectedId = null;
 		} else if (e.key.startsWith('Arrow')) {
@@ -518,17 +535,18 @@
 						class="box"
 						class:selected={editor.selectedIds.includes(el.id)}
 						class:hollow={seeThrough(el)}
+						class:locked={el.locked}
 						style:left="{el.x * scale}px"
 						style:top="{el.y * scale}px"
 						style:width="{el.w * scale}px"
 						style:height="{el.h * scale}px"
 						onpointerdown={(e) => startDrag(e, el, 'move')}
-						ondblclick={() => el.type === 'text' && el.id === editor.selectedId && editor.focusRequest++}
+						ondblclick={(e) => onDoubleClick(e, el)}
 						role="button"
 						tabindex="-1"
 						aria-label={tr('{type} element', { type: tr(el.type) })}
 					>
-						{#if el.type === 'shape' && seeThrough(el)}
+						{#if el.type === 'shape' && seeThrough(el) && !el.locked}
 							{@const inner = Math.max(8, el.thickness * scale)}
 							{@const inset = (inner - 6) / 2}
 							{@const bw = Math.max(0, el.w * scale - inset * 2)}
@@ -557,17 +575,21 @@
 									{#if cell}
 										<div class="cell-sel" style:left="{cell.x * scale}px" style:top="{cell.y * scale}px" style:width="{cell.w * scale}px" style:height="{cell.h * scale}px"></div>
 									{/if}
-									{#each xs.slice(1, -1) as x, i (i)}
-										<span class="divider col" style:left="{x * scale}px" onpointerdown={(e) => startDivider(e, el, 'col', i + 1)} title={tr('Drag to resize columns')}></span>
-									{/each}
-									{#each ys.slice(1, -1) as y, i (i)}
-										<span class="divider row" style:top="{y * scale}px" onpointerdown={(e) => startDivider(e, el, 'row', i + 1)} title={tr('Drag to resize rows')}></span>
-									{/each}
+									{#if !el.locked}
+										{#each xs.slice(1, -1) as x, i (i)}
+											<span class="divider col" style:left="{x * scale}px" onpointerdown={(e) => startDivider(e, el, 'col', i + 1)} title={tr('Drag to resize columns')}></span>
+										{/each}
+										{#each ys.slice(1, -1) as y, i (i)}
+											<span class="divider row" style:top="{y * scale}px" onpointerdown={(e) => startDivider(e, el, 'row', i + 1)} title={tr('Drag to resize rows')}></span>
+										{/each}
+									{/if}
 								</div>
 							{/if}
-							{#each HANDLES as hd (hd)}
-								<span class="handle {hd}" onpointerdown={(e) => startDrag(e, el, hd)}></span>
-							{/each}
+							{#if !el.locked}
+								{#each HANDLES as hd (hd)}
+									<span class="handle {hd}" onpointerdown={(e) => startDrag(e, el, hd)}></span>
+								{/each}
+							{/if}
 						{/if}
 					</div>
 				{/each}
@@ -736,6 +758,15 @@
 	/* The hollow frame lets the pointer through, except on its border and handles. */
 	.box.hollow {
 		pointer-events: none;
+	}
+
+	/* A locked background must not be in the way of what is on it; it is picked in the layers list. */
+	.box.locked {
+		pointer-events: none;
+	}
+
+	.box.locked.selected {
+		outline-style: dashed;
 	}
 
 	.border-hit {
