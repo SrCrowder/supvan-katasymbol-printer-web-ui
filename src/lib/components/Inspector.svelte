@@ -2,7 +2,8 @@
 	import {
 		AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
 		ArrowDownToLine, ArrowUpToLine, Bold, Contrast, Copy, Ellipsis, Italic, RotateCw, Trash2, Underline, Replace, Circle,
-		Image, Minus, QrCode, Square, SquareDashed, CircleDashed, Type, Shapes, Table, TableCellsMerge, TableCellsSplit, ArrowRight, ArrowDown
+		Image, Minus, QrCode, Square, SquareDashed, CircleDashed, Type, Shapes, Table, TableCellsMerge, TableCellsSplit, ArrowRight, ArrowDown,
+		Group, Lock, LockOpen, Ungroup
 	} from 'lucide-static';
 	import AlignPanel from './AlignPanel.svelte';
 	import Icon from './Icon.svelte';
@@ -26,6 +27,13 @@
 			textArea.select();
 		}
 	});
+
+	/** Groups by number, in the order the layers list shows them. */
+	const groupNumbers = $derived.by(() => {
+		const ids = new Set([...editor.elements].reverse().flatMap((e) => (e.group ? [e.group] : [])));
+		return new Map([...ids].map((id, i) => [id, i + 1]));
+	});
+	const oneGroup = $derived(editor.selectedIds.length > 1 && !editor.alignsMany);
 
 	const round = (v: number) => Math.round(v * 10) / 10;
 
@@ -161,27 +169,65 @@
 							: 'Image';
 </script>
 
+{#snippet lockButton()}
+	{@const on = editor.selectionLocked}
+	<button class="btn sm icon ghost" class:active={on} aria-pressed={on} title="{on ? 'Unlock' : 'Lock, so it can’t be moved or deleted'} (⇧⌘L)" aria-label={on ? 'Unlock' : 'Lock'} onclick={() => editor.toggleLock()}>
+		<Icon svg={on ? Lock : LockOpen} size={15} />
+	</button>
+{/snippet}
+
 <section class="inspector">
 	{#if editor.selectedIds.length > 1}
 		<div class="head">
-			<h3 class="section-title">{editor.selectedIds.length} elements</h3>
+			<h3 class="section-title">{oneGroup ? 'Group · ' : ''}{editor.selectedIds.length} elements</h3>
 			<div class="row tight">
+				{@render lockButton()}
 				<button class="btn sm icon ghost" title="Duplicate (⌘D)" onclick={() => editor.duplicate()}><Icon svg={Copy} size={15} /></button>
-				<button class="btn sm icon ghost danger" title="Delete (⌫)" onclick={() => editor.remove()}><Icon svg={Trash2} size={15} /></button>
+				<button class="btn sm icon ghost danger" title="Delete (⌫)" disabled={editor.selectionLocked} onclick={() => editor.remove()}><Icon svg={Trash2} size={15} /></button>
 			</div>
 		</div>
-		<AlignPanel />
+		<div class="row">
+			{#if !oneGroup}
+				<button class="btn sm" title={editor.canGroup ? 'Keep these together (⌘G)' : 'Unlock everything selected to group it'} disabled={!editor.canGroup} onclick={() => editor.group()}><Icon svg={Group} size={14} /> Group</button>
+			{/if}
+			{#if editor.canUngroup}
+				<button class="btn sm" title="Ungroup (⇧⌘G)" onclick={() => editor.ungroup()}><Icon svg={Ungroup} size={14} /> Ungroup</button>
+			{/if}
+		</div>
+		{#if editor.selectionLocked}
+			<p class="muted">Locked. Unlock to move or delete.</p>
+		{:else}
+			<AlignPanel />
+		{/if}
+		{#if oneGroup}
+			<p class="muted">Double-click an element on the label to edit it by itself.</p>
+		{/if}
 	{:else if !el}
 		<h3 class="section-title">Layers</h3>
 		{#if editor.elements.length}
 			<div class="layers">
 				<!-- Front layer first; numbered from the back, so adding an element doesn't renumber the others. -->
 				{#each [...editor.elements].reverse() as item, i (item.id)}
-					<button class="layer" onclick={() => (editor.selectedId = item.id)}>
-						<span class="num">{editor.elements.length - i}</span>
-						{#if item.type === 'icon'}{@html iconSvg(item.name, 16, 2)}{:else}<Icon svg={item.type === 'shape' ? shapeIcon(item) : typeIcon[item.type]} size={16} />{/if}
-						<span>{typeName(item)}</span>
-					</button>
+					<div class="layer-row">
+						<button class="layer" onclick={() => (editor.selectedId = item.id)}>
+							<span class="num">{editor.elements.length - i}</span>
+							{#if item.type === 'icon'}{@html iconSvg(item.name, 16, 2)}{:else}<Icon svg={item.type === 'shape' ? shapeIcon(item) : typeIcon[item.type]} size={16} />{/if}
+							<span>{typeName(item)}</span>
+						</button>
+						{#if item.group}
+							<button class="group-tag" onclick={() => (editor.selectedIds = editor.withGroups([item.id]))} title="Select the whole group">Group {groupNumbers.get(item.group)}</button>
+						{/if}
+						<button
+							class="btn sm icon ghost lock"
+							class:locked={item.locked}
+							aria-pressed={!!item.locked}
+							title="{item.locked ? 'Unlock' : 'Lock'}{item.group ? ' the group' : ''}"
+							aria-label="{item.locked ? 'Unlock' : 'Lock'} {typeName(item)}"
+							onclick={() => editor.setLocked([item.id], !item.locked)}
+						>
+							<Icon svg={item.locked ? Lock : LockOpen} size={14} />
+						</button>
+					</div>
 				{/each}
 			</div>
 			<button class="btn sm ghost danger" onclick={() => editor.clear()}><Icon svg={Trash2} size={14} /> Clear label</button>
@@ -192,14 +238,20 @@
 		<div class="head">
 			<h3 class="section-title">{el.type === 'qr' ? 'QR code' : el.type}</h3>
 			<div class="row tight">
-				<button class="btn sm icon ghost" title="Rotate 90°" onclick={rotate}><Icon svg={RotateCw} size={15} /></button>
+				<button class="btn sm icon ghost" title="Rotate 90°" disabled={el.locked} onclick={rotate}><Icon svg={RotateCw} size={15} /></button>
 				<button class="btn sm icon ghost" class:active={el.invert} title="White on black" onclick={() => set({ invert: !el.invert })}><Icon svg={Contrast} size={15} /></button>
 				<button class="btn sm icon ghost" title="Bring to front" onclick={() => editor.reorder(el.id, 'top')}><Icon svg={ArrowUpToLine} size={15} /></button>
 				<button class="btn sm icon ghost" title="Send to back" onclick={() => editor.reorder(el.id, 'bottom')}><Icon svg={ArrowDownToLine} size={15} /></button>
+				{@render lockButton()}
 				<button class="btn sm icon ghost" title="Duplicate (⌘D)" onclick={() => editor.duplicate()}><Icon svg={Copy} size={15} /></button>
-				<button class="btn sm icon ghost danger" title="Delete (⌫)" onclick={() => editor.remove()}><Icon svg={Trash2} size={15} /></button>
+				<button class="btn sm icon ghost danger" title="Delete (⌫)" disabled={el.locked} onclick={() => editor.remove()}><Icon svg={Trash2} size={15} /></button>
 			</div>
 		</div>
+		{#if el.group}
+			<div class="row">
+				<button class="btn sm" onclick={() => (editor.selectedIds = editor.withGroups([el.id]))}><Icon svg={Group} size={14} /> Select its group</button>
+			</div>
+		{/if}
 
 		{#if el.type === 'text'}
 			{@const t = el as TextElement}
@@ -337,7 +389,7 @@
 					</div>
 				</div>
 			{:else}
-				<p class="muted">Click a cell on the label to type in it. Drag the lines between cells to resize them.</p>
+				<p class="muted">{el.locked ? 'Unlock the table to pick a cell on the label.' : 'Click a cell on the label to type in it. Drag the lines between cells to resize them.'}</p>
 			{/if}
 			<div class="subhead">
 				<h4 class="section-title">Whole table</h4>
@@ -356,7 +408,7 @@
 				<span>Column widths (mm)</span>
 				<div class="sizes">
 					{#each sizesMm(t, 'col') as v, i (i)}
-						<input class="input" type="number" min="1" step="0.5" value={round(v)} onchange={(e) => setSizeMm(t, 'col', i, num(e))} aria-label="Column {i + 1} width" />
+						<input class="input" type="number" min="1" step="0.5" value={round(v)} disabled={t.locked} onchange={(e) => setSizeMm(t, 'col', i, num(e))} aria-label="Column {i + 1} width" />
 					{/each}
 				</div>
 			</div>
@@ -364,7 +416,7 @@
 				<span>Row heights (mm)</span>
 				<div class="sizes">
 					{#each sizesMm(t, 'row') as v, i (i)}
-						<input class="input" type="number" min="1" step="0.5" value={round(v)} onchange={(e) => setSizeMm(t, 'row', i, num(e))} aria-label="Row {i + 1} height" />
+						<input class="input" type="number" min="1" step="0.5" value={round(v)} disabled={t.locked} onchange={(e) => setSizeMm(t, 'row', i, num(e))} aria-label="Row {i + 1} height" />
 					{/each}
 				</div>
 			</div>
@@ -422,12 +474,16 @@
 		{/if}
 
 		<div class="geom">
-			<label class="field"><span>X (mm)</span><input class="input" type="number" step="0.5" value={round(el.x)} onchange={(e) => set({ x: num(e) })} /></label>
-			<label class="field"><span>Y (mm)</span><input class="input" type="number" step="0.5" value={round(el.y)} onchange={(e) => set({ y: num(e) })} /></label>
-			<label class="field"><span>Width</span><input class="input" type="number" min="1" step="0.5" value={round(el.w)} onchange={(e) => set({ w: Math.max(1, num(e)) })} /></label>
-			<label class="field"><span>Height</span><input class="input" type="number" min="1" step="0.5" value={round(el.h)} onchange={(e) => set({ h: Math.max(1, num(e)) })} /></label>
+			<label class="field"><span>X (mm)</span><input class="input" type="number" step="0.5" value={round(el.x)} disabled={el.locked} onchange={(e) => set({ x: num(e) })} /></label>
+			<label class="field"><span>Y (mm)</span><input class="input" type="number" step="0.5" value={round(el.y)} disabled={el.locked} onchange={(e) => set({ y: num(e) })} /></label>
+			<label class="field"><span>Width</span><input class="input" type="number" min="1" step="0.5" value={round(el.w)} disabled={el.locked} onchange={(e) => set({ w: Math.max(1, num(e)) })} /></label>
+			<label class="field"><span>Height</span><input class="input" type="number" min="1" step="0.5" value={round(el.h)} disabled={el.locked} onchange={(e) => set({ h: Math.max(1, num(e)) })} /></label>
 		</div>
-		<AlignPanel />
+		{#if el.locked}
+			<p class="muted">Locked. Unlock to move, resize or delete.</p>
+		{:else}
+			<AlignPanel />
+		{/if}
 	{/if}
 </section>
 
@@ -530,6 +586,11 @@
 		padding: 0 6px;
 	}
 
+	.geom .input:disabled,
+	.sizes .input:disabled {
+		opacity: 0.5;
+	}
+
 	input[type='range'] {
 		width: 100%;
 		accent-color: var(--accent);
@@ -566,7 +627,43 @@
 		overflow: auto;
 	}
 
+	.layer-row {
+		display: flex;
+		flex: none;
+		align-items: center;
+		border-radius: 7px;
+	}
+
+	.layer-row:hover {
+		background: var(--panel-2);
+	}
+
+	.group-tag {
+		flex: none;
+		padding: 1px 6px;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		background: transparent;
+		color: var(--muted);
+		font-size: 11px;
+	}
+
+	.group-tag:hover {
+		border-color: var(--line-strong);
+		color: var(--text);
+	}
+
+	.lock {
+		color: var(--faint);
+	}
+
+	.lock.locked {
+		color: var(--accent);
+	}
+
 	.layer {
+		flex: 1;
+		min-width: 0;
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -576,10 +673,6 @@
 		background: transparent;
 		text-align: left;
 		color: var(--text);
-	}
-
-	.layer:hover {
-		background: var(--panel-2);
 	}
 
 	.layer span {

@@ -8,7 +8,7 @@
 	import { arrange, type AlignTo } from '../stores/arrange.svelte';
 	import type { AlignEdge } from '../design/arrange';
 
-	const many = $derived(editor.selectedIds.length > 1);
+	const many = $derived(editor.alignsMany);
 	const to = $derived(editor.alignTo);
 
 	const EDGES: { edge: AlignEdge; icon: string; title: string }[][] = [

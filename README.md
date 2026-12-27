@@ -22,6 +22,10 @@ Drag from the rulers along the editor's edges to add **guide lines**. Elements s
 to move freely), and they are never printed. Drag a guide off the label to remove it, or use the guides
 button in the toolbar to type exact positions, lock them or hide them. Templates keep their guides.
 
+**Lock** an element (padlock in the side panel or the layers list) to keep a background or frame from
+being moved, resized or deleted; clicks go through it to what is on top or behind. **Group** a selection
+(Ctrl/Cmd+G) to select, move and align it as one; double-click picks a single element out of the group.
+
 Click **Connect printer** and pick the SUPVAN "USB Device". After the first time the app reconnects
 automatically. The printer's loaded label is detected (T50/T80 and G series) and the design follows it.
 

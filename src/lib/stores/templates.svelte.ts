@@ -44,6 +44,7 @@ function isElement(el: unknown): el is DesignElement {
 	if (!isObj(el) || !isStr(el.id) || !el.id) return false;
 	if (![el.x, el.y, el.w, el.h].every(isNum) || (el.w as number) < 0 || (el.h as number) < 0) return false;
 	if (![0, 90, 180, 270].includes(el.rotation as number) || !opt(el.invert, isBool)) return false;
+	if (!opt(el.locked, isBool) || !opt(el.group, isStr)) return false;
 	switch (el.type) {
 		case 'text':
 			return (

@@ -26,6 +26,10 @@ interface Base {
 	rotation: Rotation;
 	/** Print white-on-black inside the element box. */
 	invert?: boolean;
+	/** Stays where it is: it can't be moved, resized or deleted, and clicks on the label go through it. */
+	locked?: boolean;
+	/** Elements with the same group are selected and moved together. */
+	group?: string;
 	/**
 	 * Written when the label's orientation is switched: the element's geometry before the switch
 	 * (`back`) and after it (`at`), on a label shown as `view` (length x width in mm). While the
