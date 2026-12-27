@@ -26,6 +26,14 @@ button in the toolbar to type exact positions, lock them or hide them. Templates
 being moved, resized or deleted; clicks go through it to what is on top or behind. **Group** a selection
 (Ctrl/Cmd+G) to select, move and align it as one; double-click picks a single element out of the group.
 
+Under **Series** you can print many labels from one design. **Numbers** counts (`Box {n}` prints Box 01,
+Box 02, …) and **List** takes cells pasted from a spreadsheet, one label per row, with `{Column name}`
+standing for each column. The placeholders work in texts, codes and table cells. Step through the labels
+before printing, and print them all or only some of them. Templates keep their series.
+
+The interface is in English; pick Spanish in the language menu at the top. Its texts are in
+`src/lib/i18n`: `npm run check` fails when one shown with `tr` has no translation.
+
 Click **Connect printer** and pick the SUPVAN "USB Device". After the first time the app reconnects
 automatically. The printer's loaded label is detected (T50/T80 and G series) and the design follows it.
 

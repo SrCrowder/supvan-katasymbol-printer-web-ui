@@ -17,7 +17,7 @@
  *     is turned 180 degrees before packing;
  *   - the E12 has no ribbon, yet raises "ribbon end" after every label, so that bit is ignored.
  */
-import { sleep } from '../channel';
+import { encodeAll, sleep } from '../channel';
 import { type Grid } from '../bitmap';
 import LZMA from '../lzma.js';
 import type { ByteTransport } from '../serial';
@@ -300,8 +300,10 @@ export class E12BtDriver implements PrinterDriver {
 		report('preparing', 0);
 		const clamp = (v = 0) => Math.max(-E12_OFFSET.max, Math.min(E12_OFFSET.max, Math.round(v)));
 		const dieCut = this.media ? this.media.dieCut : label.paperType !== 0;
-		const jobs = pages.map((p) =>
-			chunkE12Buffers(buildE12Buffers(e12Raster(p, { dx: clamp(opts.offsetX), dy: clamp(opts.offsetY) }), { density, mat: dieCut ? 1 : 0 }), this.compress)
+		const jobs = await encodeAll(pages, (p) =>
+			chunkE12Buffers(buildE12Buffers(e12Raster(p, { dx: clamp(opts.offsetX), dy: clamp(opts.offsetY) }), { density, mat: dieCut ? 1 : 0 }), this.compress),
+			signal,
+			(n) => report('preparing', n)
 		);
 
 		// Collated copies; like supvan-e12, every label is a job of its own.

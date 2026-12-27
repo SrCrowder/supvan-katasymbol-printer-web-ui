@@ -3,7 +3,7 @@
  * Port of t5080PrintUtils / t5080imageEncodeUtils / t5080ImageDataUtils from KatasymbolEditor,
  * plus SupvanEditor's buffer layout for the T50M, which KatasymbolEditor doesn't know.
  */
-import { CommandChannel, sleep, vendorCommand } from '../channel';
+import { CommandChannel, encodeAll, sleep, vendorCommand } from '../channel';
 import { cropRowsCentered, fromBitmap, offset, packColumns, rotate, type Grid } from '../bitmap';
 import LZMA from '../lzma.js';
 import type { Transport } from '../transport';
@@ -297,7 +297,7 @@ export class T5080Driver implements PrinterDriver {
 		report('preparing', 0);
 		const encode = (p: Bitmap, printEnd: boolean) =>
 			encodeT5080Page(p, label, { density, headDots: this.headDots, printEnd, offsetX: opts.offsetX, offsetY: opts.offsetY, t50m: this.t50m });
-		const encodedPages = pages.map((p) => encode(p, false));
+		const encodedPages = await encodeAll(pages, (p) => encode(p, false), signal, (n) => report('preparing', n));
 		const lastPage = encode(pages[pages.length - 1], true);
 		// Collated like the official app (anyPrint): every page of a set, then the next copy.
 		const sequence: EncodedPage[] = [];

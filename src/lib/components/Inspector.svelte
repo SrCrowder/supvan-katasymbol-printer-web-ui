@@ -10,11 +10,12 @@
 	import QrFields from './QrFields.svelte';
 	import { editor } from '../stores/editor.svelte';
 	import { printer } from '../stores/printer.svelte';
+	import { series } from '../stores/series.svelte';
 	import {
 		FONTS, cellAt, contentSize, mergeCells, resizeTableGrid, splitCell, tableCells, tableEdges,
 		type BarcodeElement, type DesignElement, type ShapeElement, type TableCell, type TableElement, type TextElement
 	} from '../design/model';
-	import { SAMPLES, encodeBarcode, isReadable, moduleDots, widened } from '../design/barcode';
+	import { SAMPLES, hardestBarcode, isReadable, moduleDots, widened } from '../design/barcode';
 	import { iconSvg } from '../design/icons';
 	import { DEFAULT_EMOJI_GAMMA } from '../design/render';
 	import { tr, trText } from '../i18n/index.svelte';
@@ -156,13 +157,10 @@
 	}
 
 	// ---- Barcodes ----
-	/** Filled in per label when printing a series, so there is nothing to check yet. */
-	const hasPlaceholder = (value: string) => /\{[^{}]+\}/.test(value);
-
-	/** What is wrong with the barcode, if anything, and the change that makes it wide enough. */
+	/** What is wrong with the barcode on any label to print, if anything, and the change that makes it wide enough. */
 	const barcode = $derived.by(() => {
-		if (el?.type !== 'barcode' || hasPlaceholder(el.value)) return null;
-		const code = encodeBarcode(el.format, el.value);
+		if (el?.type !== 'barcode') return null;
+		const code = hardestBarcode(series.variants(el));
 		if (typeof code === 'string') return { problem: code, fix: null };
 		const width = contentSize(el).w;
 		if (isReadable(code, width, printer.dpmm)) return null;
@@ -177,9 +175,9 @@
 	/** Change a barcode's content. One that could be read grows with it, so that it still can. */
 	function setBarcode(b: BarcodeElement, patch: Partial<BarcodeElement>, record = true) {
 		const { dpmm } = printer;
-		const before = encodeBarcode(b.format, b.value);
+		const before = hardestBarcode(series.variants(b));
 		const next = { ...($state.snapshot(b) as BarcodeElement), ...patch };
-		const after = encodeBarcode(next.format, next.value);
+		const after = hardestBarcode(series.variants(next));
 		const width = contentSize(b).w;
 		const outgrown = typeof after !== 'string' && !isReadable(after, width, dpmm) && (typeof before === 'string' || isReadable(before, width, dpmm));
 		const grow = outgrown ? widened(next, after, editor.view.lengthMm, editor.view.widthMm, dpmm) : null;

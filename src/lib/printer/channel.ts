@@ -16,6 +16,24 @@ export const sleep = (ms: number, signal?: AbortSignal) =>
 	});
 
 /**
+ * Run `encode` for each item in order. Compressing a label takes a noticeable moment, so between
+ * the labels of a series the page gets time to show progress and to take a click on Cancel.
+ */
+export async function encodeAll<T, R>(items: T[], encode: (item: T, i: number) => R, signal?: AbortSignal, onItem?: (n: number) => void): Promise<R[]> {
+	const out: R[] = [];
+	let since = performance.now();
+	for (let i = 0; i < items.length; i++) {
+		if (i && performance.now() - since > 50) {
+			onItem?.(i + 1);
+			await sleep(0, signal);
+			since = performance.now();
+		}
+		out.push(encode(items[i], i));
+	}
+	return out;
+}
+
+/**
  * Request/response channel over the HID transport. Supvan firmware answers every command
  * (and every completed bulk transfer) with one input report, so requests are serialized and
  * each one resolves with the next report that arrives.

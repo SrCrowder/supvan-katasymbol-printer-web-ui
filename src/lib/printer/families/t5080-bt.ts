@@ -10,7 +10,7 @@
  *   - START_PRINT takes 0, and the app waits for the printing bit before sending data;
  *   - up to 8 buffers per LZMA chunk, speed n*6+3 or 51 (see btChunkT5080Page).
  */
-import { sleep } from '../channel';
+import { encodeAll, sleep } from '../channel';
 import { buildT5080Buffers, btChunkT5080Page, parseT5080Status, CMD } from './t5080';
 import type { ByteTransport } from '../serial';
 import {
@@ -382,20 +382,18 @@ export class T5080BtDriver implements PrinterDriver {
 
 		report('preparing', 0);
 		// Collated copies; only the very last page carries the end-of-job flag.
-		const sequence: { chunks: Uint8Array[]; speed: number }[] = [];
-		for (let c = 0; c < copies; c++) {
-			for (let p = 0; p < pages.length; p++) {
-				const last = c === copies - 1 && p === pages.length - 1;
-				const { buffers } = buildT5080Buffers(pages[p], label, {
-					density,
-					headDots: this.headDots,
-					printEnd: last,
-					offsetX: opts.offsetX,
-					offsetY: opts.offsetY
-				});
-				sequence.push(btChunkT5080Page(buffers));
-			}
-		}
+		const order = Array.from({ length: total }, (_, n) => pages[n % pages.length]);
+		const encode = (page: Bitmap, n: number) => {
+			const { buffers } = buildT5080Buffers(page, label, {
+				density,
+				headDots: this.headDots,
+				printEnd: n === total - 1,
+				offsetX: opts.offsetX,
+				offsetY: opts.offsetY
+			});
+			return btChunkT5080Page(buffers);
+		};
+		const sequence = await encodeAll(order, encode, signal, (n) => report('preparing', n));
 
 		// 1. Check device, then wait (100 ms polls, up to 60) until it is no longer busy.
 		report('checking', 0);

@@ -258,6 +258,36 @@ export const es = {
 	"Many readers can't read white bars on black.": 'Muchos lectores no leen barras blancas sobre negro.',
 	'Show the content under the bars': 'Mostrar el contenido bajo las barras',
 
+	'A barcode may not scan.': 'Puede que un código de barras no se lea.',
+
+	// ---- Series (SeriesPanel.svelte) ----
+	Series: 'Serie',
+	Numbers: 'Números',
+	List: 'Lista',
+	'Print many labels from one design, each with its own number or text.': 'Imprime muchas etiquetas con un mismo diseño, cada una con su número o su texto.',
+	'First number': 'Primer número',
+	'How many': 'Cuántas',
+	Step: 'Salto',
+	Digits: 'Cifras',
+	'One label per row': 'Una etiqueta por fila',
+	'Paste cells copied from Excel or Google Sheets': 'Pega celdas copiadas de Excel o Google Sheets',
+	'First row has the column names': 'La primera fila tiene los nombres de las columnas',
+	'Insert in the design': 'Insertar en el diseño',
+	'Insert {field}': 'Insertar {field}',
+	'Previous label': 'Etiqueta anterior',
+	'Next label': 'Etiqueta siguiente',
+	'Showing label {i} of {count}': 'Etiqueta {i} de {count}',
+	'Print labels': 'Imprimir de la',
+	to: 'a la',
+	'First label to print': 'Primera etiqueta que imprimir',
+	'Last label to print': 'Última etiqueta que imprimir',
+	' or ': ' o ',
+	'Every label will be the same. Insert {fields} in a text, code or table cell.':
+		'Todas las etiquetas saldrán iguales. Inserta {fields} en un texto, un código o una celda de tabla.',
+	'{fields} will print as written: the series has nothing with that name.': '{fields} se imprimirá tal cual: en la serie no hay nada con ese nombre.',
+	'Only the first {max} rows are used. {dropped} left out.': 'Solo se usan las primeras {max} filas. Se quedan fuera {dropped}.',
+	'Copies of the series': 'Copias de la serie',
+
 	// ---- Aligning and spacing ----
 	'Align to': 'Alinear con',
 	'Equal horizontal spacing': 'Misma separación horizontal',

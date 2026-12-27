@@ -1,4 +1,5 @@
 import { newId, parseGuides, type DesignElement } from '../design/model';
+import { parseSeries } from '../design/series';
 import { FAMILY_NAMES } from '../printer/devices';
 import type { Family, LabelSpec } from '../printer/types';
 import { editor, nativeOrientation, type LabelDesign } from './editor.svelte';
@@ -85,7 +86,7 @@ function parseDesign(v: unknown): LabelDesign | null {
 	const orientation = v.orientation === 'portrait' || v.orientation === 'landscape' ? v.orientation : nativeOrientation(label);
 	// Older files have no family; one this app doesn't know is left out rather than passed on.
 	const family = isStr(v.family) && Object.hasOwn(FAMILY_NAMES, v.family) ? (v.family as Family) : undefined;
-	return { label, family, orientation, elements, ...(v.guides ? { guides: parseGuides(v.guides) } : {}) };
+	return { label, family, orientation, elements, ...(v.guides ? { guides: parseGuides(v.guides) } : {}), ...(v.series ? { series: parseSeries(v.series) } : {}) };
 }
 
 function load(): Template[] {
@@ -211,14 +212,14 @@ class TemplatesStore {
 	/** Download a design as a .json file. */
 	exportFile(design: LabelDesign, name: string) {
 		// Only the design: a saved template passed here also carries its own id, name and date.
-		const { label, family, orientation, elements, guides } = design;
-		const data = { kind: FILE_KIND, version: FILE_VERSION, name, savedAt: Date.now(), family, label, orientation, elements, guides };
+		const { label, family, orientation, elements, guides, series } = design;
+		const data = { kind: FILE_KIND, version: FILE_VERSION, name, savedAt: Date.now(), family, label, orientation, elements, guides, series };
 		download(data, `${name.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'label'}.katasymbol.json`);
 	}
 
 	/** Download every template in one .json file, for a backup or to move them to another browser. */
 	exportAll() {
-		const list = this.sorted.map(({ name, savedAt, family, label, orientation, elements, guides }) => ({ name, savedAt, family, label, orientation, elements, guides }));
+		const list = this.sorted.map(({ name, savedAt, family, label, orientation, elements, guides, series }) => ({ name, savedAt, family, label, orientation, elements, guides, series }));
 		const d = new Date();
 		const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 		download({ kind: BUNDLE_KIND, version: FILE_VERSION, savedAt: Date.now(), templates: list }, `templates-${day}.katasymbol.json`);

@@ -3,6 +3,7 @@
 	import Icon from './Icon.svelte';
 	import { editor } from '../stores/editor.svelte';
 	import { printer } from '../stores/printer.svelte';
+	import { series } from '../stores/series.svelte';
 	import type { QrElement, QrLevel } from '../design/model';
 	import {
 		DEFAULT_QR_LEVEL, EMPTY_CONTACT, EMPTY_WIFI, QR_LEVELS, contactValue, parseContact, parseWifi, qrIssue, wifiValue,
@@ -62,7 +63,7 @@
 						: null
 	);
 
-	const issue = $derived(qrIssue(el, printer.dpmm));
+	const issue = $derived(qrIssue(series.longest(el), printer.dpmm));
 	const mm = (v: number) => v.toFixed(1);
 	/** The size that reads well still fits on the label. */
 	const canEnlarge = $derived(issue?.kind === 'too-small' && issue.minMm <= Math.min(editor.view.lengthMm, editor.view.widthMm));

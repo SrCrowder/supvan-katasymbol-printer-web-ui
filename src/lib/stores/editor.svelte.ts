@@ -1,5 +1,6 @@
 import { newId, parseGuides, type DesignElement, type ElementGeometry, type Guides } from '../design/model';
 import { alignedTo, boundsOf, distributed, unitsOf, type AlignEdge, type Axis, type Box } from '../design/arrange';
+import { defaultSeries, parseSeries, type Series } from '../design/series';
 import type { Family, LabelSpec } from '../printer/types';
 import { arrange, type AlignTo } from './arrange.svelte';
 import { printer } from './printer.svelte';
@@ -20,6 +21,8 @@ export interface LabelDesign {
 	elements: DesignElement[];
 	/** Guide lines, when there are any. Never printed. */
 	guides?: Guides;
+	/** Serial numbers or a list to print the design with, when it is on. */
+	series?: Series;
 }
 
 /** How a label comes in its own frame (lengthMm x widthMm); square counts as landscape. */
@@ -60,6 +63,7 @@ interface Saved {
 	guides?: Guides;
 	guidesVisible?: boolean;
 	guidesLocked?: boolean;
+	series?: Series;
 }
 
 /** T53116, a common 40 x 30 mm T50 label, until the printer reports what is loaded. */
@@ -102,6 +106,8 @@ class EditorStore {
 	guidesVisible = $state(true);
 	/** Locked guides can't be dragged. */
 	guidesLocked = $state(false);
+	/** What changes from label to label when printing a series (see `design/series.ts`). */
+	series = $state<Series>(defaultSeries());
 	density = $state(4);
 	copies = $state(1);
 	cutType = $state(0);
@@ -141,6 +147,7 @@ class EditorStore {
 		this.guides = parseGuides(s.guides);
 		if (typeof s.guidesVisible === 'boolean') this.guidesVisible = s.guidesVisible;
 		if (typeof s.guidesLocked === 'boolean') this.guidesLocked = s.guidesLocked;
+		this.series = parseSeries(s.series);
 	}
 
 	/** The selected element's id, or null when none or several are selected. */
@@ -273,7 +280,8 @@ class EditorStore {
 			family: printer.family,
 			orientation: this.orientation,
 			elements: $state.snapshot(this.elements) as DesignElement[],
-			...(guides.v.length || guides.h.length ? { guides } : {})
+			...(guides.v.length || guides.h.length ? { guides } : {}),
+			...(this.series.mode !== 'off' ? { series: $state.snapshot(this.series) as Series } : {})
 		};
 	}
 
@@ -292,6 +300,7 @@ class EditorStore {
 		this.orientations = { ...this.orientations, [d.label.id]: d.orientation };
 		this.elements = clone(d.elements);
 		this.guides = parseGuides(d.guides);
+		this.series = parseSeries(d.series);
 		this.selectedId = null;
 		this.tableCell = null;
 		this.persist();
@@ -325,7 +334,8 @@ class EditorStore {
 				orientations: $state.snapshot(this.orientations),
 				guides: $state.snapshot(this.guides) as Guides,
 				guidesVisible: this.guidesVisible,
-				guidesLocked: this.guidesLocked
+				guidesLocked: this.guidesLocked,
+				series: $state.snapshot(this.series) as Series
 			};
 			try {
 				localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -339,6 +349,7 @@ class EditorStore {
 		return JSON.stringify({
 			elements: $state.snapshot(this.elements),
 			guides: $state.snapshot(this.guides),
+			series: $state.snapshot(this.series),
 			label: $state.snapshot(this.label),
 			orientations: $state.snapshot(this.orientations),
 			labelAuto: this.labelAuto,
@@ -365,6 +376,7 @@ class EditorStore {
 		}
 		this.elements = s.elements;
 		this.guides = parseGuides(s.guides);
+		this.series = parseSeries(s.series);
 		this.label = s.label;
 		if (s.orientations) this.orientations = s.orientations;
 		this.selectedIds = this.selectedIds.filter((id) => this.elements.some((e) => e.id === id));
@@ -583,6 +595,12 @@ class EditorStore {
 
 	setGuidesLocked(on: boolean) {
 		this.guidesLocked = on;
+		this.persist();
+	}
+
+	setSeries(patch: Partial<Series>, record = true) {
+		if (record) this.checkpoint();
+		Object.assign(this.series, patch);
 		this.persist();
 	}
 
