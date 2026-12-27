@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { editor } from '../stores/editor.svelte';
 	import { guideDrag } from '../stores/guides.svelte';
+	import { tr } from '../i18n/index.svelte';
 
 	/** Millimetre rulers along the stage's top and left edges. Dragging out of one adds a guide line. */
 	let { paper, scale, stageWidth, stageHeight }: { paper: HTMLElement; scale: number; stageWidth: number; stageHeight: number } = $props();
@@ -54,7 +55,7 @@
 		onpointermove={(e) => guideDrag.move(e, paper, scale)}
 		onpointerup={(e) => guideDrag.end(e)}
 		onpointercancel={(e) => guideDrag.end(e)}
-		title="Drag down onto the label to add a guide line"
+		title={tr('Drag down onto the label to add a guide line')}
 	>
 		<svg width="100%" height={SIZE} aria-hidden="true">
 			{#each top as t (t.mm)}
@@ -71,7 +72,7 @@
 		onpointermove={(e) => guideDrag.move(e, paper, scale)}
 		onpointerup={(e) => guideDrag.end(e)}
 		onpointercancel={(e) => guideDrag.end(e)}
-		title="Drag right onto the label to add a guide line"
+		title={tr('Drag right onto the label to add a guide line')}
 	>
 		<svg width={SIZE} height="100%" aria-hidden="true">
 			{#each left as t (t.mm)}

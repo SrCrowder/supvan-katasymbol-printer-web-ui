@@ -4,6 +4,7 @@
 	import Icon from './Icon.svelte';
 	import { editor } from '../stores/editor.svelte';
 	import { templates, type Template } from '../stores/templates.svelte';
+	import { i18n, tr, trText } from '../i18n/index.svelte';
 
 	let name = $state('');
 	let renaming = $state<string | null>(null);
@@ -26,16 +27,16 @@
 
 	function save() {
 		if (!name.trim()) return;
-		if (taken && !confirm(`Replace the template "${taken.name}" with the current design?`)) return;
+		if (taken && !confirm(tr('Replace the template "{name}" with the current design?', { name: taken.name }))) return;
 		if (templates.save(name)) name = '';
 	}
 
 	function overwrite(t: Template) {
-		if (confirm(`Replace "${t.name}" with the current design?`)) templates.overwrite(t.id);
+		if (confirm(tr('Replace "{name}" with the current design?', { name: t.name }))) templates.overwrite(t.id);
 	}
 
 	function remove(t: Template) {
-		if (confirm(`Delete the template "${t.name}"?`)) templates.remove(t.id);
+		if (confirm(tr('Delete the template "{name}"?', { name: t.name }))) templates.remove(t.id);
 	}
 
 	function startRename(t: Template) {
@@ -56,12 +57,12 @@
 		if (file) void templates.importFile(file);
 	}
 
-	const date = (ms: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+	const date = (ms: number) => (ms ? new Date(ms).toLocaleDateString(i18n.locale, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 	/** Size as edited: turned labels show their sides swapped. */
 	const size = (t: Template) => {
 		const [a, b] = [t.label.lengthMm, t.label.widthMm];
 		const landscape = t.orientation === 'landscape';
-		return `${landscape ? Math.max(a, b) : Math.min(a, b)} × ${landscape ? Math.min(a, b) : Math.max(a, b)} mm · ${t.orientation}`;
+		return `${landscape ? Math.max(a, b) : Math.min(a, b)} × ${landscape ? Math.min(a, b) : Math.max(a, b)} mm · ${tr(t.orientation)}`;
 	};
 </script>
 
@@ -69,30 +70,30 @@
 <div class="backdrop" onclick={(e) => e.target === e.currentTarget && (templates.open = false)}>
 	<div class="card" role="dialog" aria-modal="true" aria-labelledby="templates-title">
 		<div class="head">
-			<h2 id="templates-title">Templates</h2>
-			<button class="btn sm icon ghost" onclick={() => (templates.open = false)} aria-label="Close"><Icon svg={X} size={16} /></button>
+			<h2 id="templates-title">{tr('Templates')}</h2>
+			<button class="btn sm icon ghost" onclick={() => (templates.open = false)} aria-label={tr('Close')}><Icon svg={X} size={16} /></button>
 		</div>
 
 		<form class="save" onsubmit={(e) => (e.preventDefault(), save())}>
-			<input class="input" bind:this={nameInput} bind:value={name} placeholder="Name this design, e.g. Shelf label" maxlength="80" aria-label="Template name" />
-			<button class="btn primary" type="submit" disabled={!name.trim()} title="Save the current design">
-				<Icon svg={Save} size={15} /> {taken ? 'Replace' : 'Save'}
+			<input class="input" bind:this={nameInput} bind:value={name} placeholder={tr('Name this design, e.g. Shelf label')} maxlength="80" aria-label={tr('Template name')} />
+			<button class="btn primary" type="submit" disabled={!name.trim()} title={tr('Save the current design')}>
+				<Icon svg={Save} size={15} /> {taken ? tr('Replace') : tr('Save')}
 			</button>
 			<button
 				class="btn"
 				type="button"
 				onclick={() => templates.exportFile(editor.design, name.trim())}
 				disabled={!name.trim()}
-				title={name.trim() ? 'Download the current design as a file with this name' : 'Name the design first'}
+				title={name.trim() ? tr('Download the current design as a file with this name') : tr('Name the design first')}
 			>
-				<Icon svg={Download} size={15} /> Export
+				<Icon svg={Download} size={15} /> {tr('Export')}
 			</button>
 		</form>
 
 		{#if templates.error}
-			<div class="error" role="alert"><Icon svg={CircleAlert} size={15} /> {templates.error}</div>
+			<div class="error" role="alert"><Icon svg={CircleAlert} size={15} /> {trText(templates.error)}</div>
 		{:else if templates.notice}
-			<div class="notice" role="status"><Icon svg={CircleCheck} size={15} /> {templates.notice}</div>
+			<div class="notice" role="status"><Icon svg={CircleCheck} size={15} /> {trText(templates.notice)}</div>
 		{/if}
 
 		{#if templates.list.length}
@@ -109,41 +110,40 @@
 										node.select();
 									}}
 									maxlength="80"
-									aria-label="New name"
+									aria-label={tr('New name')}
 									onblur={() => finishRename()}
 									onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (renaming = null))}
 								/>
 							</form>
 						{:else}
-							<button class="open" onclick={() => templates.apply(t.id)} title="Open this template">
+							<button class="open" onclick={() => templates.apply(t.id)} title={tr('Open this template')}>
 								<b>{t.name}</b>
-								<small>{size(t)} · {t.elements.length} {t.elements.length === 1 ? 'element' : 'elements'} · {date(t.savedAt)}</small>
+								<small>{size(t)} · {t.elements.length === 1 ? tr('1 element') : tr('{n} elements', { n: t.elements.length })} · {date(t.savedAt)}</small>
 							</button>
 						{/if}
 						<div class="actions">
-							<button class="btn sm icon ghost" onclick={() => templates.apply(t.id)} title="Open"><Icon svg={FolderOpen} size={15} /></button>
-							<button class="btn sm icon ghost" onclick={() => overwrite(t)} title="Save the current design over this one"><Icon svg={Save} size={15} /></button>
-							<button class="btn sm icon ghost" onclick={() => startRename(t)} title="Rename"><Icon svg={Pencil} size={15} /></button>
-							<button class="btn sm icon ghost" onclick={() => templates.exportFile(t, t.name)} title="Export to a file"><Icon svg={Download} size={15} /></button>
-							<button class="btn sm icon ghost danger" onclick={() => remove(t)} title="Delete"><Icon svg={Trash2} size={15} /></button>
+							<button class="btn sm icon ghost" onclick={() => templates.apply(t.id)} title={tr('Open')}><Icon svg={FolderOpen} size={15} /></button>
+							<button class="btn sm icon ghost" onclick={() => overwrite(t)} title={tr('Save the current design over this one')}><Icon svg={Save} size={15} /></button>
+							<button class="btn sm icon ghost" onclick={() => startRename(t)} title={tr('Rename')}><Icon svg={Pencil} size={15} /></button>
+							<button class="btn sm icon ghost" onclick={() => templates.exportFile(t, t.name)} title={tr('Export to a file')}><Icon svg={Download} size={15} /></button>
+							<button class="btn sm icon ghost danger" onclick={() => remove(t)} title={tr('Delete')}><Icon svg={Trash2} size={15} /></button>
 						</div>
 					</li>
 				{/each}
 			</ul>
 		{:else}
-			<p class="muted">No templates yet. Design a label, give it a name above and save it to use it again later.</p>
+			<p class="muted">{tr('No templates yet. Design a label, give it a name above and save it to use it again later.')}</p>
 		{/if}
 
 		<div class="files">
-			<button class="btn sm" onclick={() => fileInput.click()} title="Open a file exported from this app: one template, or all templates"><Icon svg={Upload} size={14} /> Import file…</button>
-			<button class="btn sm" onclick={() => templates.exportAll()} disabled={!templates.list.length} title={templates.list.length ? 'Download every template in one file' : 'No templates to export yet'}>
-				<Icon svg={Download} size={14} /> Export all templates
+			<button class="btn sm" onclick={() => fileInput.click()} title={tr('Open a file exported from this app: one template, or all templates')}><Icon svg={Upload} size={14} /> {tr('Import file…')}</button>
+			<button class="btn sm" onclick={() => templates.exportAll()} disabled={!templates.list.length} title={templates.list.length ? tr('Download every template in one file') : tr('No templates to export yet')}>
+				<Icon svg={Download} size={14} /> {tr('Export all templates')}
 			</button>
 		</div>
 		<input type="file" accept=".json,application/json" bind:this={fileInput} onchange={onFile} hidden />
 		<p class="note">
-			Templates are kept in this browser. Export them to files for a backup or to use them on another computer. Opening a template
-			replaces the label you're working on; Undo brings it back.
+			{tr("Templates are kept in this browser. Export them to files for a backup or to use them on another computer. Opening a template replaces the label you're working on; Undo brings it back.")}
 		</p>
 	</div>
 </div>

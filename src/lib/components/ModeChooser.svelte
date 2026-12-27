@@ -1,27 +1,30 @@
 <script lang="ts">
 	import { LayoutDashboard, Tag, Zap } from 'lucide-static';
 	import Icon from './Icon.svelte';
+	import LanguageSelect from './LanguageSelect.svelte';
 	import { mode } from '../stores/mode.svelte';
+	import { tr } from '../i18n/index.svelte';
 </script>
 
 <div class="backdrop">
 	<div class="card" role="dialog" aria-modal="true" aria-labelledby="mode-title">
 		<div class="logo"><Icon svg={Tag} size={22} /></div>
-		<h2 id="mode-title">What would you like to do?</h2>
+		<h2 id="mode-title">{tr('What would you like to do?')}</h2>
 		<button class="choice primary" onclick={() => mode.choose('quick')}>
 			<Icon svg={Zap} size={22} />
 			<span>
-				<b>Quick label</b>
-				<small>Type some text, add an icon, print. Made for phones.</small>
+				<b>{tr('Quick label')}</b>
+				<small>{tr('Type some text, add an icon, print. Made for phones.')}</small>
 			</span>
 		</button>
 		<button class="choice" onclick={() => mode.choose('studio')}>
 			<Icon svg={LayoutDashboard} size={22} />
 			<span>
-				<b>Full studio</b>
-				<small>The complete editor: layers, shapes, QR codes and images.</small>
+				<b>{tr('Full studio')}</b>
+				<small>{tr('The complete editor: layers, shapes, QR codes and images.')}</small>
 			</span>
 		</button>
+		<div class="language"><LanguageSelect /></div>
 	</div>
 </div>
 
@@ -102,6 +105,11 @@
 
 	.choice.primary small {
 		color: color-mix(in oklab, var(--accent-ink), transparent 20%);
+	}
+
+	.language {
+		display: flex;
+		justify-content: center;
 	}
 
 	.choice:active {

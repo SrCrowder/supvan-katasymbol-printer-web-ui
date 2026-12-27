@@ -2,6 +2,7 @@
 	import { Magnet } from 'lucide-static';
 	import Icon from './Icon.svelte';
 	import { GRID_MAX, GRID_MIN, arrange } from '../stores/arrange.svelte';
+	import { tr } from '../i18n/index.svelte';
 
 	let open = $state(false);
 	let root: HTMLDivElement;
@@ -29,26 +30,26 @@
 />
 
 <div class="snap-menu" bind:this={root}>
-	<button class="btn sm icon ghost" class:active={s.snap} aria-expanded={open} onclick={() => (open = !open)} title="Snapping settings" aria-label="Snapping settings">
+	<button class="btn sm icon ghost" class:active={s.snap} aria-expanded={open} onclick={() => (open = !open)} title={tr('Snapping settings')} aria-label={tr('Snapping settings')}>
 		<Icon svg={Magnet} size={15} />
 	</button>
 	{#if open}
-		<div class="menu" role="group" aria-label="Snapping settings">
-			<label class="check main"><input type="checkbox" checked={s.snap} onchange={(e) => arrange.set({ snap: e.currentTarget.checked })} /> Snap while moving</label>
+		<div class="menu" role="group" aria-label={tr('Snapping settings')}>
+			<label class="check main"><input type="checkbox" checked={s.snap} onchange={(e) => arrange.set({ snap: e.currentTarget.checked })} /> {tr('Snap while moving')}</label>
 			<fieldset disabled={!s.snap}>
-				<label class="check"><input type="checkbox" checked={s.snapLabel} onchange={(e) => arrange.set({ snapLabel: e.currentTarget.checked })} /> Label edges and centre</label>
-				<label class="check"><input type="checkbox" checked={s.snapMargins} onchange={(e) => arrange.set({ snapMargins: e.currentTarget.checked })} /> Label margins</label>
-				<label class="check"><input type="checkbox" checked={s.snapElements} onchange={(e) => arrange.set({ snapElements: e.currentTarget.checked })} /> Other elements</label>
-				<label class="check"><input type="checkbox" checked={s.snapGuides} onchange={(e) => arrange.set({ snapGuides: e.currentTarget.checked })} /> Guide lines</label>
+				<label class="check"><input type="checkbox" checked={s.snapLabel} onchange={(e) => arrange.set({ snapLabel: e.currentTarget.checked })} /> {tr('Label edges and centre')}</label>
+				<label class="check"><input type="checkbox" checked={s.snapMargins} onchange={(e) => arrange.set({ snapMargins: e.currentTarget.checked })} /> {tr('Label margins')}</label>
+				<label class="check"><input type="checkbox" checked={s.snapElements} onchange={(e) => arrange.set({ snapElements: e.currentTarget.checked })} /> {tr('Other elements')}</label>
+				<label class="check"><input type="checkbox" checked={s.snapGuides} onchange={(e) => arrange.set({ snapGuides: e.currentTarget.checked })} /> {tr('Guide lines')}</label>
 				<div class="grid-row">
-					<label class="check"><input type="checkbox" checked={s.snapGrid} onchange={(e) => arrange.set({ snapGrid: e.currentTarget.checked })} /> Grid</label>
+					<label class="check"><input type="checkbox" checked={s.snapGrid} onchange={(e) => arrange.set({ snapGrid: e.currentTarget.checked })} /> {tr('Grid')}</label>
 					<label class="size">
-						<input class="input" type="number" min={GRID_MIN} max={GRID_MAX} step="0.25" value={s.gridMm} disabled={!s.snapGrid} onchange={setGrid} aria-label="Grid size in mm" />
+						<input class="input" type="number" min={GRID_MIN} max={GRID_MAX} step="0.25" value={s.gridMm} disabled={!s.snapGrid} onchange={setGrid} aria-label={tr('Grid size in mm')} />
 						mm
 					</label>
 				</div>
 			</fieldset>
-			<p>Hold Alt while dragging to move freely.</p>
+			<p>{tr('Hold Alt while dragging to move freely.')}</p>
 		</div>
 	{/if}
 </div>

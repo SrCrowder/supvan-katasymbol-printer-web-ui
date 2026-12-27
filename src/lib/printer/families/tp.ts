@@ -25,7 +25,7 @@
  * tpAutoPageLength) and the print path then just uses that length; so callers pass the resulting
  * length as label.lengthMm and render the design at canvasSize() of that label.
  */
-import { CommandChannel, sleep, vendorCommand } from '../channel';
+import { CommandChannel, encodeAll, sleep, vendorCommand } from '../channel';
 import { cropRowsCentered, fromBitmap, offset, packColumns, rotate, type Grid } from '../bitmap';
 import LZMA from '../lzma.js';
 import type { Transport } from '../transport';
@@ -485,7 +485,7 @@ abstract class TpFamilyDriver implements PrinterDriver {
 				offsetY: opts.offsetY
 			};
 			const canvases = pages.map((p) => tpComposeCanvas(p, label.lengthMm, printDpmm));
-			const encoded = canvases.map((c) => this.encode(c, { ...base, printEnd: false }));
+			const encoded = await encodeAll(canvases, (c) => this.encode(c, { ...base, printEnd: false }), signal, (n) => report('preparing', n));
 			const seq: (Uint8Array[] | Uint8Array)[] = [];
 			for (let c = 0; c < copies; c++) for (let i = 0; i < pages.length; i++) seq.push(encoded[i]);
 			seq[seq.length - 1] = this.encode(canvases[pages.length - 1], { ...base, printEnd: true });

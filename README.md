@@ -8,7 +8,7 @@
 
 Design and print labels on Katasymbol / Supvan label printers straight from the browser, over USB or Bluetooth.
 A web replacement for the KatasymbolEditor desktop app: add text, icons (all ~1,850 Lucide icons,
-searchable), QR codes, shapes, images and tables, edit the label in portrait or landscape, see
+searchable), QR codes (links, Wi-Fi networks and contacts), barcodes (EAN-13 and Code 128), shapes, images and tables, edit the label in portrait or landscape, see
 exactly which dots will print, and print. Drag over the label (or Shift+click) to select several
 elements, then move, align or space them together; the magnet button sets what elements snap to. Designs can be saved as named templates in the browser
 (**Templates** in the header) and exported to / imported from `.json` files.
@@ -21,6 +21,18 @@ npm run dev        # https://localhost:5173 (self-signed, also on the LAN), open
 Drag from the rulers along the editor's edges to add **guide lines**. Elements snap to them (hold Alt
 to move freely), and they are never printed. Drag a guide off the label to remove it, or use the guides
 button in the toolbar to type exact positions, lock them or hide them. Templates keep their guides.
+
+**Lock** an element (padlock in the side panel or the layers list) to keep a background or frame from
+being moved, resized or deleted; clicks go through it to what is on top or behind. **Group** a selection
+(Ctrl/Cmd+G) to select, move and align it as one; double-click picks a single element out of the group.
+
+Under **Series** you can print many labels from one design. **Numbers** counts (`Box {n}` prints Box 01,
+Box 02, …) and **List** takes cells pasted from a spreadsheet, one label per row, with `{Column name}`
+standing for each column. The placeholders work in texts, codes and table cells. Step through the labels
+before printing, and print them all or only some of them. Templates keep their series.
+
+The interface is in English; pick Spanish in the language menu at the top. Its texts are in
+`src/lib/i18n`: `npm run check` fails when one shown with `tr` has no translation.
 
 Click **Connect printer** and pick the SUPVAN "USB Device". After the first time the app reconnects
 automatically. The printer's loaded label is detected (T50/T80 and G series) and the design follows it.
@@ -211,7 +223,8 @@ SUPRINT Android app. Models listed only in SupvanEditor are not hardware-tested:
     these exact settings, so don't replace it with stock LZMA-JS.
 - `src/lib/design/`: the label document model and a canvas renderer. Text, icons, shapes and QR codes
   use the official 180 threshold; emoji are dithered (saturation-aware, outlined) so they keep their
-  shading; images have their own threshold/dither controls. Table lines are snapped to whole dots.
+  shading; images have their own threshold/dither controls. Table lines are snapped to whole dots, and a
+  barcode's bars are always a whole number of dots wide (`barcode.ts`), so that readers can read them.
   The portrait/landscape toggle edits the label turned a quarter turn (remembered per label); the
   design is rendered in that frame and the bitmap is turned 90° back onto the label just before
   printing, so the printer drivers are unchanged.

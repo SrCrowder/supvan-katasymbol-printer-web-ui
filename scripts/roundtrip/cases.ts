@@ -4,6 +4,7 @@
  * rounding step added to export or import shows up.
  */
 import { loadCatalog, withTapeLength } from '../../src/lib/catalog';
+import { makeBarcode } from '../../src/lib/design/barcode';
 import {
 	makeIcon,
 	makeImage,
@@ -13,6 +14,7 @@ import {
 	makeText,
 	mergeCells,
 	resizeTableGrid,
+	type BarcodeElement,
 	type DesignElement,
 	type ImageElement,
 	type ShapeElement,
@@ -46,6 +48,8 @@ const text = (value: string, box: Box, patch: Partial<TextElement> = {}) => edit
 const icon = (name: string, box: Box, patch: Partial<DesignElement> = {}) => editor.add({ ...makeIcon(W(), H(), name), ...at(box), ...patch } as DesignElement);
 const shape = (kind: ShapeElement['shape'], box: Box, patch: Partial<ShapeElement> = {}) => editor.add({ ...makeShape(W(), H(), kind), ...at(box), ...patch });
 const qr = (value: string, box: Box, patch: Partial<DesignElement> = {}) => editor.add({ ...makeQr(W(), H(), value), ...at(box), ...patch } as DesignElement);
+
+const barcode = (value: string, box: Box, patch: Partial<BarcodeElement> = {}) => editor.add({ ...makeBarcode(W(), H(), 8), value, ...at(box), ...patch });
 
 /** Add an image and wait until it has loaded: people add them one at a time, seeing each appear. */
 async function image(src: string, box: Box, patch: Partial<ImageElement> = {}) {
@@ -189,7 +193,18 @@ export const CASES: Case[] = [
 		async build() {
 			await start('5497');
 			qr('https://example.com', [2.377, 3.119, 16.7, 16.7]);
-			qr('WIFI:T:WPA;S:Guest network;P:correct horse battery staple;;', [20.219, 8.613, 18.1, 18.1]);
+			qr('WIFI:T:WPA;S:Guest network;P:correct horse battery staple;;', [20.219, 8.613, 18.1, 18.1], { level: 'H' });
+		}
+	},
+	{
+		name: 'barcodes',
+		async build() {
+			await start('5512');
+			barcode('200000000001', [2.377, 3.119, 43.7, 17.3]);
+			barcode('REF-0001', [4.219, 23.613, 38.1, 9.7], { format: 'code128' });
+			barcode('AB 123456', [3.133, 36.377, 11.9, 41.3], { format: 'code128', rotation: 90, showText: false });
+			barcode('2000000000015', [17.219, 37.619, 30.1, 12.7], { invert: true });
+			barcode('not digits', [18.713, 54.133, 27.3, 9.1]);
 		}
 	},
 	{

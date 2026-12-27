@@ -3,15 +3,16 @@
 	import Icon from './Icon.svelte';
 	import { editor } from '../stores/editor.svelte';
 	import type { Guides } from '../design/model';
+	import { tr } from '../i18n/index.svelte';
 
 	let open = $state(false);
 	let root: HTMLDivElement;
 
 	const count = $derived(editor.guides.v.length + editor.guides.h.length);
-	const AXES: { axis: keyof Guides; title: string; from: string }[] = [
-		{ axis: 'v', title: 'Vertical', from: 'left' },
-		{ axis: 'h', title: 'Horizontal', from: 'top' }
-	];
+	const AXES = [
+		{ axis: 'v', title: 'Vertical (from left)', guide: 'Vertical guide {n}', remove: 'Remove vertical guide {n}' },
+		{ axis: 'h', title: 'Horizontal (from top)', guide: 'Horizontal guide {n}', remove: 'Remove horizontal guide {n}' }
+	] as const;
 	const sizeOf = (axis: keyof Guides) => (axis === 'v' ? editor.view.lengthMm : editor.view.widthMm);
 	const round = (v: number) => Math.round(v * 100) / 100;
 
@@ -56,44 +57,44 @@
 />
 
 <div class="menu" bind:this={root}>
-	<button class="btn sm icon ghost" class:active={open} onclick={() => (open = !open)} title="Guide lines (not printed)" aria-label="Guide lines" aria-expanded={open}>
+	<button class="btn sm icon ghost" class:active={open} onclick={() => (open = !open)} title={tr('Guide lines (not printed)')} aria-label={tr('Guide lines')} aria-expanded={open}>
 		<Icon svg={Ruler} size={15} />
 	</button>
 	{#if open}
-		<div class="pop" role="dialog" aria-label="Guide lines">
+		<div class="pop" role="dialog" aria-label={tr('Guide lines')}>
 			<div class="line">
 				<label class="show">
 					<input type="checkbox" checked={editor.guidesVisible} onchange={(e) => editor.setGuidesVisible(e.currentTarget.checked)} />
-					Show rulers and guides
+					{tr('Show rulers and guides')}
 				</label>
 				<button
 					class="btn sm icon ghost"
 					class:active={editor.guidesLocked}
 					onclick={() => editor.setGuidesLocked(!editor.guidesLocked)}
-					title={editor.guidesLocked ? 'Unlock the guides' : 'Lock the guides so they can’t be dragged'}
-					aria-label="Lock guides"
+					title={editor.guidesLocked ? tr('Unlock the guides') : tr('Lock the guides so they can’t be dragged')}
+					aria-label={tr('Lock guides')}
 					aria-pressed={editor.guidesLocked}
 				>
 					<Icon svg={editor.guidesLocked ? Lock : LockOpen} size={14} />
 				</button>
 			</div>
 			<div class="cols">
-				{#each AXES as { axis, title, from } (axis)}
+				{#each AXES as { axis, title, guide, remove } (axis)}
 					<div class="col">
-						<span class="label-sm">{title} (from {from})</span>
+						<span class="label-sm">{tr(title)}</span>
 						{#each editor.guides[axis] as pos, i (i)}
 							<div class="line">
-								<input class="input" type="number" min="0" max={sizeOf(axis)} step="0.5" value={round(pos)} onchange={(e) => setPos(e, axis, i)} aria-label="{title} guide {i + 1}" />
-								<button class="btn sm icon ghost" onclick={() => editor.removeGuide(axis, i)} title="Remove this guide" aria-label="Remove {title.toLowerCase()} guide {i + 1}"><Icon svg={X} size={14} /></button>
+								<input class="input" type="number" min="0" max={sizeOf(axis)} step="0.5" value={round(pos)} onchange={(e) => setPos(e, axis, i)} aria-label={tr(guide, { n: i + 1 })} />
+								<button class="btn sm icon ghost" onclick={() => editor.removeGuide(axis, i)} title={tr('Remove this guide')} aria-label={tr(remove, { n: i + 1 })}><Icon svg={X} size={14} /></button>
 							</div>
 						{/each}
-						<button class="btn sm" onclick={() => add(axis)}><Icon svg={Plus} size={14} /> Add</button>
+						<button class="btn sm" onclick={() => add(axis)}><Icon svg={Plus} size={14} /> {tr('Add')}</button>
 					</div>
 				{/each}
 			</div>
-			<p>Positions in mm. Drag from a ruler to add a guide. Guides are never printed.</p>
+			<p>{tr('Positions in mm. Drag from a ruler to add a guide. Guides are never printed.')}</p>
 			{#if count}
-				<button class="btn sm ghost" onclick={() => editor.clearGuides()}><Icon svg={Trash2} size={14} /> Remove all guides</button>
+				<button class="btn sm ghost" onclick={() => editor.clearGuides()}><Icon svg={Trash2} size={14} /> {tr('Remove all guides')}</button>
 			{/if}
 		</div>
 	{/if}

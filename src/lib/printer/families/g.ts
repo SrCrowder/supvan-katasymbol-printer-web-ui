@@ -16,7 +16,7 @@
  * 8 dots/mm), so for G25/G28 this driver keeps the official geometry but uses integer sizes and a
  * consistent bytes-per-column. That part is untested against hardware.
  */
-import { CommandChannel, sleep, vendorCommand } from '../channel';
+import { CommandChannel, encodeAll, sleep, vendorCommand } from '../channel';
 import { cropRowsCentered, offset, packColumns, rotate, type Grid } from '../bitmap';
 import LZMA from '../lzma.js';
 import type { Transport } from '../transport';
@@ -528,7 +528,7 @@ export class GDriver implements PrinterDriver {
 				cutType: opts.cutType ?? 0,
 				printEnd
 			});
-		const encoded = pages.map((p) => encode(p, false));
+		const encoded = await encodeAll(pages, (p) => encode(p, false), signal, (n) => report('preparing', n));
 		if (encoded.some((e) => !e.chunks.length)) throw new PrinterError('Nothing to print', 'empty');
 		// Collated copies (the official print dialog always enables "print by copy").
 		const sequence: EncodedPage[] = [];

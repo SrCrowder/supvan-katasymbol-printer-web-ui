@@ -8,6 +8,7 @@
 	import SnapMenu from './SnapMenu.svelte';
 	import { editor } from '../stores/editor.svelte';
 	import { arrange } from '../stores/arrange.svelte';
+	import { series } from '../stores/series.svelte';
 	import { printer } from '../stores/printer.svelte';
 	import { templates } from '../stores/templates.svelte';
 	import { bitmapToCanvas, prepareAssets, renderBitmap, renderDesign } from '../design/render';
@@ -15,6 +16,7 @@
 	import { boundsOf, isHollow, marqueeHits, snapSpan, type Box } from '../design/arrange';
 	import { cellAt, contentSize, tableEdges, type DesignElement, type TableElement } from '../design/model';
 	import type { LabelSpec } from '../printer/types';
+	import { tr } from '../i18n/index.svelte';
 
 	type Mode = 'dots' | 'smooth';
 	const MODE_KEY = 'katasymbol-web:stage-mode';
@@ -61,7 +63,8 @@
 	// Render whenever the design, label, mode or zoom changes.
 	let token = 0;
 	$effect(() => {
-		const design = { elements: $state.snapshot(editor.elements) as DesignElement[] };
+		// With a series, the label of it that is showing.
+		const design = { elements: series.elements() };
 		const label = $state.snapshot(editor.view) as LabelSpec;
 		const turned = editor.turned;
 		const m = mode;
@@ -82,7 +85,7 @@
 				const dpr = Math.min(3, window.devicePixelRatio || 1);
 				canvas.width = Math.round(label.lengthMm * s * dpr);
 				canvas.height = Math.round(label.widthMm * s * dpr);
-				renderDesign(canvas.getContext('2d')!, design, label.lengthMm, label.widthMm, s * dpr);
+				renderDesign(canvas.getContext('2d')!, design, label.lengthMm, label.widthMm, s * dpr, dpmm);
 			}
 		});
 	});
@@ -136,7 +139,7 @@
 		const p = toLabel(e.clientX, e.clientY);
 		const box = { x: Math.min(m.x, p.x), y: Math.min(m.y, p.y), w: Math.abs(p.x - m.x), h: Math.abs(p.y - m.y) };
 		marquee = box;
-		editor.selectedIds = editor.elements.filter((el) => m.keep.includes(el.id) || marqueeHits(el, box)).map((el) => el.id);
+		editor.selectedIds = editor.withGroups(editor.elements.filter((el) => m.keep.includes(el.id) || (!el.locked && marqueeHits(el, box))).map((el) => el.id));
 	}
 
 	function endMarquee() {
@@ -252,9 +255,9 @@
 			editor.toggleSelected(el.id);
 			if (!editor.selectedIds.includes(el.id)) return;
 		} else if (!editor.selectedIds.includes(el.id)) {
-			editor.selectedId = el.id;
+			editor.selectedIds = editor.withGroups([el.id]);
 		}
-		const els = editor.selection;
+		const els = editor.movable;
 		drag = { id: el.id, kind, startX: e.clientX, startY: e.clientY, orig: boundsOf(els), starts: new Map(els.map((x) => [x.id, { x: x.x, y: x.y }])), moved: false };
 		try {
 			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -367,14 +370,24 @@
 		if (drag && !drag.moved && e?.type === 'pointerup') {
 			const el = editor.elements.find((x) => x.id === drag!.id);
 			if (!adds(e)) {
-				// A plain click on one of several selected elements selects just that one.
-				editor.selectedId = drag.id;
-				if (el?.type === 'table' && drag.kind === 'move') pickCell(el, e.clientX, e.clientY);
+				// A plain click on one of several selected elements selects just that one, with its group.
+				if (editor.selectedId !== drag.id) editor.selectedIds = editor.withGroups([drag.id]);
+				if (el?.type === 'table' && drag.kind === 'move' && editor.selectedId === el.id) pickCell(el, e.clientX, e.clientY);
 			}
 		}
 		if (drag?.moved) editor.persist();
 		drag = null;
 		guides = { v: [], h: [] };
+	}
+
+	/** Double-click picks one element out of its group, and starts editing a text. */
+	function onDoubleClick(e: MouseEvent, el: DesignElement) {
+		if (adds(e)) return;
+		if (editor.selectedId !== el.id) {
+			editor.selectedId = el.id;
+			if (el.type === 'table') pickCell(el, e.clientX, e.clientY);
+		}
+		if (el.type === 'text') editor.focusRequest++;
 	}
 
 	function onKey(e: KeyboardEvent) {
@@ -417,6 +430,13 @@
 		} else if (mod && e.key.toLowerCase() === 'd') {
 			e.preventDefault();
 			editor.duplicate();
+		} else if (mod && e.key.toLowerCase() === 'g') {
+			e.preventDefault();
+			if (e.shiftKey) editor.ungroup();
+			else editor.group();
+		} else if (mod && e.shiftKey && e.key.toLowerCase() === 'l') {
+			e.preventDefault();
+			editor.toggleLock();
 		} else if (e.key === 'Escape') {
 			editor.selectedId = null;
 		} else if (e.key.startsWith('Arrow')) {
@@ -517,17 +537,18 @@
 						class="box"
 						class:selected={editor.selectedIds.includes(el.id)}
 						class:hollow={seeThrough(el)}
+						class:locked={el.locked}
 						style:left="{el.x * scale}px"
 						style:top="{el.y * scale}px"
 						style:width="{el.w * scale}px"
 						style:height="{el.h * scale}px"
 						onpointerdown={(e) => startDrag(e, el, 'move')}
-						ondblclick={() => el.type === 'text' && el.id === editor.selectedId && editor.focusRequest++}
+						ondblclick={(e) => onDoubleClick(e, el)}
 						role="button"
 						tabindex="-1"
-						aria-label="{el.type} element"
+						aria-label={tr('{type} element', { type: tr(el.type) })}
 					>
-						{#if el.type === 'shape' && seeThrough(el)}
+						{#if el.type === 'shape' && seeThrough(el) && !el.locked}
 							{@const inner = Math.max(8, el.thickness * scale)}
 							{@const inset = (inner - 6) / 2}
 							{@const bw = Math.max(0, el.w * scale - inset * 2)}
@@ -556,17 +577,21 @@
 									{#if cell}
 										<div class="cell-sel" style:left="{cell.x * scale}px" style:top="{cell.y * scale}px" style:width="{cell.w * scale}px" style:height="{cell.h * scale}px"></div>
 									{/if}
-									{#each xs.slice(1, -1) as x, i (i)}
-										<span class="divider col" style:left="{x * scale}px" onpointerdown={(e) => startDivider(e, el, 'col', i + 1)} title="Drag to resize columns"></span>
-									{/each}
-									{#each ys.slice(1, -1) as y, i (i)}
-										<span class="divider row" style:top="{y * scale}px" onpointerdown={(e) => startDivider(e, el, 'row', i + 1)} title="Drag to resize rows"></span>
-									{/each}
+									{#if !el.locked}
+										{#each xs.slice(1, -1) as x, i (i)}
+											<span class="divider col" style:left="{x * scale}px" onpointerdown={(e) => startDivider(e, el, 'col', i + 1)} title={tr('Drag to resize columns')}></span>
+										{/each}
+										{#each ys.slice(1, -1) as y, i (i)}
+											<span class="divider row" style:top="{y * scale}px" onpointerdown={(e) => startDivider(e, el, 'row', i + 1)} title={tr('Drag to resize rows')}></span>
+										{/each}
+									{/if}
 								</div>
 							{/if}
-							{#each HANDLES as hd (hd)}
-								<span class="handle {hd}" onpointerdown={(e) => startDrag(e, el, hd)}></span>
-							{/each}
+							{#if !el.locked}
+								{#each HANDLES as hd (hd)}
+									<span class="handle {hd}" onpointerdown={(e) => startDrag(e, el, hd)}></span>
+								{/each}
+							{/if}
 						{/if}
 					</div>
 				{/each}
@@ -584,41 +609,41 @@
 	{/if}
 
 	{#if !editor.elements.length}
-		<div class="empty-hint">Add text or pick an icon on the left to start your label</div>
+		<div class="empty-hint">{tr('Add text or pick an icon on the left to start your label')}</div>
 	{/if}
 
 	<div class="toolbar">
 		<div class="row">
-			<button class="btn sm icon ghost" onclick={() => editor.undo()} disabled={!editor.canUndo} title="Undo (⌘Z)"><Icon svg={Undo2} size={15} /></button>
-			<button class="btn sm icon ghost" onclick={() => editor.redo()} disabled={!editor.canRedo} title="Redo (⇧⌘Z)"><Icon svg={Redo2} size={15} /></button>
+			<button class="btn sm icon ghost" onclick={() => editor.undo()} disabled={!editor.canUndo} title={tr('Undo (⌘Z)')}><Icon svg={Undo2} size={15} /></button>
+			<button class="btn sm icon ghost" onclick={() => editor.redo()} disabled={!editor.canRedo} title={tr('Redo (⇧⌘Z)')}><Icon svg={Redo2} size={15} /></button>
 			<SnapMenu />
 		</div>
 		<!-- How the label is shown: orientation and preview mode, as one control in the middle. -->
 		<div class="view">
 			<div class="segmented orient">
-				<button class:on={editor.orientation === 'portrait'} onclick={() => editor.setOrientation('portrait')} title="Edit the label upright (portrait)" aria-label="Portrait">
+				<button class:on={editor.orientation === 'portrait'} onclick={() => editor.setOrientation('portrait')} title={tr('Edit the label upright (portrait)')} aria-label={tr('Portrait')}>
 					<Icon svg={RectangleVertical} size={15} />
 				</button>
-				<button class:on={editor.orientation === 'landscape'} onclick={() => editor.setOrientation('landscape')} title="Edit the label sideways (landscape)" aria-label="Landscape">
+				<button class:on={editor.orientation === 'landscape'} onclick={() => editor.setOrientation('landscape')} title={tr('Edit the label sideways (landscape)')} aria-label={tr('Landscape')}>
 					<Icon svg={RectangleHorizontal} size={15} />
 				</button>
 			</div>
 			<span class="sep"></span>
 			<div class="segmented mode">
-				<button class:on={mode === 'dots'} onclick={() => setMode('dots')} title="Exactly the dots the printer will print">
-					<Icon svg={Grid3x3} size={14} /> Print dots
+				<button class:on={mode === 'dots'} onclick={() => setMode('dots')} title={tr('Exactly the dots the printer will print')}>
+					<Icon svg={Grid3x3} size={14} /> {tr('Print dots')}
 				</button>
-				<button class:on={mode === 'smooth'} onclick={() => setMode('smooth')} title="Smooth preview">
-					<Icon svg={Sparkles} size={14} /> Smooth
+				<button class:on={mode === 'smooth'} onclick={() => setMode('smooth')} title={tr('Smooth preview')}>
+					<Icon svg={Sparkles} size={14} /> {tr('Smooth')}
 				</button>
 			</div>
 		</div>
 		<div class="row">
 			<GuidesMenu />
-			<button class="btn sm icon ghost zoom-out" onclick={() => zoomBy(1 / 1.25)} title="Zoom out"><Icon svg={Minus} size={15} /></button>
-			<button class="btn sm ghost zoom" onclick={() => (zoom = 'fit')} title="Fit to screen">{pct}%</button>
-			<button class="btn sm icon ghost zoom-in" onclick={() => zoomBy(1.25)} title="Zoom in"><Icon svg={Plus} size={15} /></button>
-			<button class="btn sm icon ghost" class:active={zoom === 'fit'} class:fitted={zoom === 'fit'} onclick={() => (zoom = 'fit')} title="Fit"><Icon svg={Maximize} size={14} /></button>
+			<button class="btn sm icon ghost zoom-out" onclick={() => zoomBy(1 / 1.25)} title={tr('Zoom out')}><Icon svg={Minus} size={15} /></button>
+			<button class="btn sm ghost zoom" onclick={() => (zoom = 'fit')} title={tr('Fit to screen')}>{pct}%</button>
+			<button class="btn sm icon ghost zoom-in" onclick={() => zoomBy(1.25)} title={tr('Zoom in')}><Icon svg={Plus} size={15} /></button>
+			<button class="btn sm icon ghost" class:active={zoom === 'fit'} class:fitted={zoom === 'fit'} onclick={() => (zoom = 'fit')} title={tr('Fit')}><Icon svg={Maximize} size={14} /></button>
 		</div>
 	</div>
 </div>
@@ -735,6 +760,15 @@
 	/* The hollow frame lets the pointer through, except on its border and handles. */
 	.box.hollow {
 		pointer-events: none;
+	}
+
+	/* A locked background must not be in the way of what is on it; it is picked in the layers list. */
+	.box.locked {
+		pointer-events: none;
+	}
+
+	.box.locked.selected {
+		outline-style: dashed;
 	}
 
 	.border-hit {

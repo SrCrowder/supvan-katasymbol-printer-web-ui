@@ -2,6 +2,7 @@
 	import { Bluetooth, Check, ChevronDown, Copy, ExternalLink, Laptop, Smartphone, Tablet, Usb } from 'lucide-static';
 	import Icon from './Icon.svelte';
 	import { detectPlatform, type Platform } from '../platform';
+	import { tr, trText } from '../i18n/index.svelte';
 
 	type Method = { label: string; icon: string; steps: string[]; bluefy?: boolean };
 	type Guide = { id: 'desktop' | 'android' | 'ios'; title: string; icon: string; summary: string; intro?: string; methods: Method[] };
@@ -85,37 +86,37 @@
 </script>
 
 <div class="help">
-	<div class="title">How to connect</div>
+	<div class="title">{tr('How to connect')}</div>
 	{@render guide(current, true)}
 	<button class="more" onclick={() => (showOthers = !showOthers)} aria-expanded={showOthers}>
-		Other devices <span class="chev" class:open={showOthers}><Icon svg={ChevronDown} size={14} /></span>
+		{tr('Other devices')} <span class="chev" class:open={showOthers}><Icon svg={ChevronDown} size={14} /></span>
 	</button>
 	{#if showOthers}
 		{#each others as g (g.id)}{@render guide(g, false)}{/each}
 	{/if}
-	<p class="note">The printer takes one connection at a time, so close the Katasymbol app on your other devices first.</p>
+	<p class="note">{tr('The printer takes one connection at a time, so close the Katasymbol app on your other devices first.')}</p>
 </div>
 
 {#snippet guide(g: Guide, primary: boolean)}
 	<div class="guide" class:primary>
 		<div class="guide-head">
 			<Icon svg={g.icon} size={16} />
-			<span class="guide-title">{g.title}</span>
-			<span class="via">{g.summary}</span>
+			<span class="guide-title">{trText(g.title)}</span>
+			<span class="via">{trText(g.summary)}</span>
 		</div>
-		{#if g.intro}<p class="intro">{g.intro}</p>{/if}
+		{#if g.intro}<p class="intro">{trText(g.intro)}</p>{/if}
 		{#each g.methods as m (m.label)}
 			<div class="method">
 				{#if g.methods.length > 1}
-					<div class="method-head"><Icon svg={m.icon} size={13} /> {m.label}</div>
+					<div class="method-head"><Icon svg={m.icon} size={13} /> {trText(m.label)}</div>
 				{/if}
 				<ol>
-					{#each m.steps as step (step)}<li>{step}</li>{/each}
+					{#each m.steps as step (step)}<li>{trText(step)}</li>{/each}
 				</ol>
 				{#if m.bluefy}
 					<div class="actions">
-						<a class="btn sm" href={BLUEFY_URL} target="_blank" rel="noreferrer"><Icon svg={ExternalLink} size={13} /> Get Bluefy</a>
-						<button class="btn sm" onclick={copyLink}><Icon svg={copied ? Check : Copy} size={13} /> {copied ? 'Copied' : 'Copy page link'}</button>
+						<a class="btn sm" href={BLUEFY_URL} target="_blank" rel="noreferrer"><Icon svg={ExternalLink} size={13} /> {tr('Get Bluefy')}</a>
+						<button class="btn sm" onclick={copyLink}><Icon svg={copied ? Check : Copy} size={13} /> {copied ? tr('Copied') : tr('Copy page link')}</button>
 					</div>
 				{/if}
 			</div>

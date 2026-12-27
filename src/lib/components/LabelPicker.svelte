@@ -6,6 +6,7 @@
 	import { autoLengthLabel, customLabel, labelShape, labelTitle, loadCatalog, PAPER_TYPES, ROLL_LENGTH, rollLabel, tapeLength, withTapeLength } from '../catalog';
 	import type { Family, LabelSpec } from '../printer/types';
 	import { FAMILY_NAMES } from '../printer/devices';
+	import { tr, trText } from '../i18n/index.svelte';
 
 	let {
 		touch = false,
@@ -132,7 +133,7 @@
 	/** Paper type name from the catalog entry (chip codes differ from catalog codes). */
 	function typeName(l: LabelSpec) {
 		const t = Number(l.extra?.PaperType ?? l.paperType);
-		return PAPER_TYPES[t] ?? 'Label';
+		return trText(PAPER_TYPES[t] ?? 'Label');
 	}
 
 	/** Fit a label outline into a `box` px square, keeping its aspect ratio. */
@@ -153,27 +154,27 @@
 	{#if rollLabel(editor.label)}
 		{@const mm = tapeLength(editor.label)}
 		<div class="field length" class:touch>
-			<span>Length</span>
+			<span>{tr('Length')}</span>
 			{#if canAuto}
 				<div class="segmented length-mode">
-					<button class:on={auto} aria-pressed={auto} onclick={() => (auto = true)}>Auto</button>
-					<button class:on={!auto} aria-pressed={!auto} onclick={toManual}>Manual</button>
+					<button class:on={auto} aria-pressed={auto} onclick={() => (auto = true)}>{tr('Auto')}</button>
+					<button class:on={!auto} aria-pressed={!auto} onclick={toManual}>{tr('Manual')}</button>
 				</div>
 			{/if}
 			{#if canAuto && auto}
-				<span class="auto-note">Grows with the text{autoMm !== null ? ` · ${autoMm} mm` : ''}</span>
+				<span class="auto-note">{tr('Grows with the text')}{autoMm !== null ? ` · ${autoMm} mm` : ''}</span>
 			{:else}
 				<div class="length-row">
 					{#if touch}
-						<button class="btn icon" onclick={() => stepLength(-1)} disabled={mm <= ROLL_LENGTH.min} aria-label="Shorter"><Icon svg={Minus} size={18} /></button>
+						<button class="btn icon" onclick={() => stepLength(-1)} disabled={mm <= ROLL_LENGTH.min} aria-label={tr('Shorter')}><Icon svg={Minus} size={18} /></button>
 					{/if}
-					<input class="input" type="number" min={ROLL_LENGTH.min} max={ROLL_LENGTH.max} step="1" value={mm} onchange={(e) => setLength(e.currentTarget)} aria-label="Length in mm" />
+					<input class="input" type="number" min={ROLL_LENGTH.min} max={ROLL_LENGTH.max} step="1" value={mm} onchange={(e) => setLength(e.currentTarget)} aria-label={tr('Length in mm')} />
 					{#if touch}
-						<button class="btn icon" onclick={() => stepLength(1)} disabled={mm >= ROLL_LENGTH.max} aria-label="Longer"><Icon svg={Plus} size={18} /></button>
+						<button class="btn icon" onclick={() => stepLength(1)} disabled={mm >= ROLL_LENGTH.max} aria-label={tr('Longer')}><Icon svg={Plus} size={18} /></button>
 					{/if}
 					<span class="unit">mm</span>
 					{#if defaultLength !== null && defaultLength !== mm}
-						<button class="btn sm icon ghost" onclick={resetLength} title="Back to {defaultLength} mm" aria-label="Reset length to {defaultLength} mm"><Icon svg={RotateCcw} size={14} /></button>
+						<button class="btn sm icon ghost" onclick={resetLength} title={tr('Back to {mm} mm', { mm: defaultLength })} aria-label={tr('Reset length to {mm} mm', { mm: defaultLength })}><Icon svg={RotateCcw} size={14} /></button>
 					{/if}
 				</div>
 			{/if}
@@ -187,37 +188,37 @@
 			<div class="swatch" class:rounded={labelShape(shown) === 'rounded'} class:round={labelShape(shown) === 'round'} style={swatch(shown, 36)}></div>
 		</div>
 		<div class="info">
-			<div class="title">{labelTitle(shown)}</div>
+			<div class="title">{trText(labelTitle(shown))}</div>
 			<div class="sub">
-				{typeName(editor.label)}{editor.label.gap ? ` · ${editor.label.gap} mm gap` : ''}
+				{typeName(editor.label)}{editor.label.gap ? ` · ${tr('{mm} mm gap', { mm: editor.label.gap })}` : ''}
 				{#if detected && detected.id === editor.label.id}
-					<span class="pill ok tiny"><Icon svg={ScanLine} size={12} /> In printer</span>
+					<span class="pill ok tiny"><Icon svg={ScanLine} size={12} /> {tr('In printer')}</span>
 				{/if}
 			</div>
 		</div>
-		<button class="btn sm" onclick={open}>Change</button>
+		<button class="btn sm" onclick={open}>{tr('Change')}</button>
 	</div>
 	{@render lengthField()}
 	{#if detected && detected.id !== editor.label.id}
 		<button class="detected" onclick={() => editor.setLabel($state.snapshot(detected) as LabelSpec, true)}>
-			<Icon svg={ScanLine} size={14} /> Printer has <b>{labelTitle(detected)}</b> loaded. Use it
+			<Icon svg={ScanLine} size={14} /> {tr('Printer has')} <b>{trText(labelTitle(detected))}</b> {tr('loaded. Use it')}
 		</button>
 	{/if}
 {:else}
 	<!-- Before connecting the label is only a starting point (connecting detects it), so it stays folded. -->
-	<button class="summary" onclick={() => (showManual = !showManual)} aria-expanded={showManual} title={labelTitle(shown)}>
-		<span class="summary-text">Label: <b>{shown.lengthMm} × {shown.widthMm} mm</b> · auto-detected on connect</span>
+	<button class="summary" onclick={() => (showManual = !showManual)} aria-expanded={showManual} title={trText(labelTitle(shown))}>
+		<span class="summary-text">{tr('Label')}: <b>{shown.lengthMm} × {shown.widthMm} mm</b> · {tr('auto-detected on connect')}</span>
 		<span class="chev" class:open={showManual}><Icon svg={ChevronDown} size={13} /></span>
 	</button>
 	{#if showManual}
 		<div class="manual">
 			<label class="field">
-				<span>Printer type</span>
+				<span>{tr('Printer type')}</span>
 				<select class="input" value={printer.family} onchange={(e) => printer.setPreferredFamily(e.currentTarget.value as Family)}>
-					{#each Object.entries(FAMILY_NAMES) as [value, name] (value)}<option {value}>{name}</option>{/each}
+					{#each Object.entries(FAMILY_NAMES) as [value, name] (value)}<option {value}>{trText(name)}</option>{/each}
 				</select>
 			</label>
-			<button class="btn sm" onclick={open}>Choose label size…</button>
+			<button class="btn sm" onclick={open}>{tr('Choose label size…')}</button>
 			{@render lengthField()}
 		</div>
 	{/if}
@@ -226,21 +227,21 @@
 <dialog bind:this={dialog} onclick={(e) => e.target === dialog && dialog.close()}>
 	<div class="dlg">
 		<div class="dlg-head">
-			<h2>Choose label</h2>
-			<button class="btn sm icon ghost" onclick={() => dialog.close()} aria-label="Close"><Icon svg={X} size={16} /></button>
+			<h2>{tr('Choose label')}</h2>
+			<button class="btn sm icon ghost" onclick={() => dialog.close()} aria-label={tr('Close')}><Icon svg={X} size={16} /></button>
 		</div>
 		<div class="custom">
-			<span class="label-sm">Custom size</span>
-			<input class="input" type="number" min="5" max="200" bind:value={customW} aria-label="Width in mm" />
+			<span class="label-sm">{tr('Custom size')}</span>
+			<input class="input" type="number" min="5" max="200" bind:value={customW} aria-label={tr('Width in mm')} />
 			<span>×</span>
-			<input class="input" type="number" min="5" max="200" bind:value={customH} aria-label="Height in mm" />
+			<input class="input" type="number" min="5" max="200" bind:value={customH} aria-label={tr('Height in mm')} />
 			<span class="label-sm">mm</span>
-			<button class="btn sm" onclick={useCustom}>Use</button>
+			<button class="btn sm" onclick={useCustom}>{tr('Use')}</button>
 		</div>
 		<div class="search">
 			<Icon svg={Search} size={15} />
 			<!-- svelte-ignore a11y_autofocus -->
-			<input bind:value={query} autofocus placeholder="Search {catalog.length} labels by size or code, e.g. 40x30" aria-label="Search labels" />
+			<input bind:value={query} autofocus placeholder={tr('Search {n} labels by size or code, e.g. 40x30', { n: catalog.length })} aria-label={tr('Search labels')} />
 		</div>
 		<div class="list">
 			{#each filtered as l (l.id)}
@@ -249,11 +250,11 @@
 					<span class="size">{l.lengthMm} × {l.widthMm}</span>
 					<span class="code">{l.name}</span>
 					<span class="type">{typeName(l)}</span>
-					{#if detected?.id === l.id}<span class="pill ok tiny">In printer</span>{/if}
+					{#if detected?.id === l.id}<span class="pill ok tiny">{tr('In printer')}</span>{/if}
 					{#if l.id === editor.label.id}<Icon svg={Check} size={15} />{/if}
 				</button>
 			{:else}
-				<p class="none">No labels match.</p>
+				<p class="none">{tr('No labels match.')}</p>
 			{/each}
 		</div>
 	</div>
